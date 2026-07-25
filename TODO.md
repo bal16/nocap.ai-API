@@ -16,8 +16,8 @@
     - [x] Google
   - [ ] Image Post
     - [x] Upload Image
-    - [ ] Caption Generation
-    - [ ] Song recomendation
-    - [ ] Topic geeration
-    - [ ] History Generation
-  - [ ] Engagement Analythic
+    - [x] Caption Generation
+    - [x] Song recomendation
+    - [x] Topic geeration
+    - [x] History Generation
+  - [x] Engagement Analythic

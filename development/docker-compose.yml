@@ -1,7 +1,7 @@
 name: nocap-dev
 services:
   postgres:
-    image: postgres:16-alpine
+    image: docker.io/library/postgres:16-alpine
     restart: unless-stopped
     environment:
       POSTGRES_USER: postgres
@@ -14,7 +14,7 @@ services:
 
   # --- PENGGANTI MINIO/GARAGE ---
   seaweedfs:
-    image: chrislusf/seaweedfs
+    image: docker.io/chrislusf/seaweedfs
     container_name: seaweedfs
     restart: unless-stopped
     ports:
