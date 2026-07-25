@@ -349,10 +349,10 @@ Generate curation, caption, songs, topics, and engagement analytics from an imag
 ```json
 {
   "follower": 10, //Number of followers the user has
-  "hour": 10, //Number of followers the user has
-  "day": 10, //Number of followers the user has
-  "caption_len": 10, //Number of followers the user has
-  "hastag_count": 10, //Number of followers the user has
+  "hour": 10, //Hour of the day
+  "day": 10, //Day of the week
+  "caption_len": 10, //Length of the caption
+  "hastag_count": 10, //Number of hashtags
   "fileKey": "users/123/posts/foto-unik.jpg",
   "imageUrl": "https://cdn.example.com/backup/foto-unik.jpg",
   "tasks": ["curation", "caption", "songs", "topics", "engagement"],
