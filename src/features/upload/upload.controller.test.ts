@@ -24,6 +24,7 @@ for (const [key, value] of Object.entries(requiredEnv)) {
 }
 
 const { createUploadController } = await import('./upload.controller');
+const { errorHandlerPlugin } = await import('../../plugins/error-handler');
 
 // Elysia's macro generics are invariant; the runtime plugin is what matters here.
 const fakeAuthPlugin = new Elysia({ name: 'fake-auth' }).macro({
@@ -73,7 +74,7 @@ function jsonPost(path: string, body: unknown): Request {
 describe('upload controller', () => {
   test('passes the authenticated user id to the upload service', async () => {
     const fakes = createFakes();
-    const app = new Elysia().use(
+    const app = new Elysia().use(errorHandlerPlugin).use(
       createUploadController({
         getPreSignedUpload: fakes.getPreSignedUpload,
         getPreSignedAccess: fakes.getPreSignedAccess,
@@ -93,7 +94,7 @@ describe('upload controller', () => {
 
   test('rejects another user\'s fileKey before calling the access service', async () => {
     const fakes = createFakes();
-    const app = new Elysia().use(
+    const app = new Elysia().use(errorHandlerPlugin).use(
       createUploadController({
         getPreSignedUpload: fakes.getPreSignedUpload,
         getPreSignedAccess: fakes.getPreSignedAccess,
@@ -112,7 +113,7 @@ describe('upload controller', () => {
 
   test('returns one hour as the access URL expiration', async () => {
     const fakes = createFakes();
-    const app = new Elysia().use(
+    const app = new Elysia().use(errorHandlerPlugin).use(
       createUploadController({
         getPreSignedUpload: fakes.getPreSignedUpload,
         getPreSignedAccess: fakes.getPreSignedAccess,
@@ -134,7 +135,7 @@ describe('upload controller', () => {
 
   test('rejects a traversal fileKey even when it starts with the user prefix', async () => {
     const fakes = createFakes();
-    const app = new Elysia().use(
+    const app = new Elysia().use(errorHandlerPlugin).use(
       createUploadController({
         getPreSignedUpload: fakes.getPreSignedUpload,
         getPreSignedAccess: fakes.getPreSignedAccess,

@@ -24,6 +24,7 @@ for (const [key, value] of Object.entries(requiredEnv)) {
 }
 
 const { createGenerateController } = await import('./generate.controller');
+const { errorHandlerPlugin } = await import('../../plugins/error-handler');
 const { AppError } = await import('../../shared/errors');
 
 const fakeAuthPlugin = new Elysia({ name: 'fake-auth' }).macro({
@@ -48,7 +49,7 @@ function createApp(overrides: {
   generateContent?: () => Promise<unknown>;
   getHistoryDetail?: () => Promise<unknown>;
 }) {
-  return new Elysia().use(
+  return new Elysia().use(errorHandlerPlugin).use(
     createGenerateController({
       authPlugin: fakeAuthPlugin,
       generateContent: (overrides.generateContent ?? (async () => successResult)) as never,

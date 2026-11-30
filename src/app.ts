@@ -5,12 +5,14 @@ import { betterAuthPlugin } from './plugins/better-auth';
 import { loggerPlugins } from './plugins/logger';
 import { openApiPlugins } from './plugins/open-api';
 import { corsPlugins } from './plugins/cors';
+import { errorHandlerPlugin } from './plugins/error-handler';
 
 import { uploadController } from './features/upload/upload.controller';
 import { contentGeneratorController } from './features/generate/generate.controller';
 
 export const createApp = () =>
   new Elysia()
+    .use(errorHandlerPlugin)
     .use(corsPlugins)
     .use(loggerPlugins)
     .use(betterAuthPlugin)
