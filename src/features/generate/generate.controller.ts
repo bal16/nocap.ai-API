@@ -4,7 +4,7 @@ import { loggerPlugins } from '../../plugins/logger';
 import { betterAuthPlugin } from '../../plugins/better-auth';
 import { openApiPlugins } from '../../plugins/open-api';
 
-import { AppError, toErrorResponse } from '../../shared/errors';
+import { AppError } from '../../shared/errors';
 
 import { generateContent, getHistoryDetail, getUserHistory } from './services';
 import { analyzeContentSchema, getHistoryDetailSchema, getHistorySchema } from './generate.docs';
@@ -31,14 +31,8 @@ export const createGenerateController = ({
     .use(authPlugin as unknown as typeof betterAuthPlugin)
     .post(
       '/from-image',
-      async ({ body, user, set }) => {
-        try {
-          return await generate(user.id, body);
-        } catch (err) {
-          const error = toErrorResponse(err);
-          set.status = error.status;
-          return error;
-        }
+      async ({ body, user }) => {
+        return await generate(user.id, body);
       },
       {
         ...analyzeContentSchema,
@@ -47,14 +41,8 @@ export const createGenerateController = ({
     )
     .get(
       '/history',
-      async ({ query, user, set }) => {
-        try {
-          return await listHistory(user.id, query);
-        } catch (err) {
-          const error = toErrorResponse(err);
-          set.status = error.status;
-          return error;
-        }
+      async ({ query, user }) => {
+        return await listHistory(user.id, query);
       },
       {
         ...getHistorySchema,
@@ -63,18 +51,12 @@ export const createGenerateController = ({
     )
     .get(
       '/history/:id',
-      async ({ params, user, set }) => {
-        try {
-          const result = await readHistory(user.id, params.id);
+      async ({ params, user }) => {
+        const result = await readHistory(user.id, params.id);
 
-          if (!result) throw new AppError(404, 'NOT_FOUND', 'History not found');
+        if (!result) throw new AppError(404, 'NOT_FOUND', 'History not found');
 
-          return result;
-        } catch (err) {
-          const error = toErrorResponse(err);
-          set.status = error.status;
-          return error;
-        }
+        return result;
       },
       {
         ...getHistoryDetailSchema,

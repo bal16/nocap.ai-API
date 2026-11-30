@@ -10,7 +10,7 @@ import { loggerPlugins } from '../../plugins/logger';
 import { betterAuthPlugin } from '../../plugins/better-auth';
 import { openApiPlugins } from '../../plugins/open-api';
 
-import { toErrorResponse } from '../../shared/errors';
+import { assertOwnedFileKey } from '../../shared/file-key';
 
 import {
   getAccessUrlForUser,
@@ -69,21 +69,17 @@ export const createUploadController = ({
     // Read: returns short-lived access URL for a given fileKey
     .post(
       '/get-access-url',
-      async ({ body, user, set }) => {
-        try {
-          const { accessUrl, bucket, region } = await accessForUser(user.id, body.fileKey);
-          return {
-            accessUrl,
-            fileKey: body.fileKey,
-            bucket,
-            region,
-            expiresIn: EXPIRATION_TIME_ACCESS,
-          };
-        } catch (err) {
-          const errorResponse = toErrorResponse(err);
-          set.status = errorResponse.status;
-          return errorResponse;
-        }
+      async ({ body, user }) => {
+        assertOwnedFileKey(user.id, body.fileKey);
+
+        const { accessUrl, bucket, region } = await accessForUser(user.id, body.fileKey);
+        return {
+          accessUrl,
+          fileKey: body.fileKey,
+          bucket,
+          region,
+          expiresIn: EXPIRATION_TIME_ACCESS,
+        };
       },
       {
         auth: true,
