@@ -20,6 +20,10 @@ jobs:
 
       - name: Generate Prisma client
         run: bun run build
+        env:
+          # prisma.config.ts requires DATABASE_URL when the config loads.
+          # generate never connects to Postgres, so a placeholder is sufficient.
+          DATABASE_URL: postgresql://placeholder:placeholder@localhost:5432/placeholder
 
       - name: Typecheck
         run: bun run typecheck
