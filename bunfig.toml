@@ -1,0 +1,6 @@
+[test]
+coverageSkipTestFiles = true
+coveragePathIgnorePatterns = ["prisma/generated/**", "**/*.test.ts"]
+# Thresholds are deliberately not set yet: Bun enforces them per file, and
+# several existing files (config/auth.ts, upload.service.ts, generate/index.ts)
+# are below 0.9 functions. Report is printed; enforcement comes after those gaps close.
