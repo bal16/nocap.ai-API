@@ -51,3 +51,7 @@ package-lock.json
 # prisma
 /prisma/generated
 /prisma/migrations
+
+# generated production bundle (declaration is tracked for typechecking)
+dist/*.js
+dist/*.js.map

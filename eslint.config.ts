@@ -4,7 +4,7 @@ import tseslint from 'typescript-eslint';
 import { defineConfig } from 'eslint/config';
 
 export default defineConfig([
-  { ignores: ['node_modules/**', 'prisma/generated/**'] },
+  { ignores: ['node_modules/**', 'prisma/generated/**', 'dist/**'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
