@@ -25,7 +25,8 @@ for (const [key, value] of Object.entries(requiredEnv)) {
 
 const { errorHandlerPlugin } = await import('../../src/plugins/error-handler');
 const { createUploadController } = await import('../../src/features/upload/upload.controller');
-const { createGenerateController } = await import('../../src/features/generate/generate.controller');
+const { createGenerateController } =
+  await import('../../src/features/generate/generate.controller');
 
 // Elysia's macro generics are invariant; the runtime macro is what matters here.
 export const fakeAuthPlugin = new Elysia({ name: 'test-auth' }).macro({

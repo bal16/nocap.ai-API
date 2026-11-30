@@ -101,24 +101,27 @@ function makeResult(): GenerateResponse {
 }
 
 describe('history against a real database', () => {
-  dbTest('saveGeneration stores content together with caption, curation and engagement', async () => {
-    const userId = await seedUser();
-    const fileKey = `users/${userId}/first.jpg`;
+  dbTest(
+    'saveGeneration stores content together with caption, curation and engagement',
+    async () => {
+      const userId = await seedUser();
+      const fileKey = `users/${userId}/first.jpg`;
 
-    await saveGeneration(prisma, userId, fileKey, makeResult());
+      await saveGeneration(prisma, userId, fileKey, makeResult());
 
-    const content = await prisma.generatedContent.findFirst({
-      where: { userId, fileKey },
-      include: { caption: true, curation: true, engagement: true },
-    });
+      const content = await prisma.generatedContent.findFirst({
+        where: { userId, fileKey },
+        include: { caption: true, curation: true, engagement: true },
+      });
 
-    expect(content).not.toBeNull();
-    expect(content?.userId).toBe(userId);
-    expect(content?.caption?.text).toBe('caption text');
-    expect(content?.curation?.isAppropriate).toBe(true);
-    expect(content?.curation?.risk).toBe('high');
-    expect(content?.engagement?.estimatedLikes).toBe(12);
-  });
+      expect(content).not.toBeNull();
+      expect(content?.userId).toBe(userId);
+      expect(content?.caption?.text).toBe('caption text');
+      expect(content?.curation?.isAppropriate).toBe(true);
+      expect(content?.curation?.risk).toBe('high');
+      expect(content?.engagement?.estimatedLikes).toBe(12);
+    }
+  );
 
   dbTest('getUserHistory paginates and exposes a usable nextCursor', async () => {
     const userId = await seedUser();
@@ -141,7 +144,7 @@ describe('history against a real database', () => {
     expect(secondPage.items.some((item) => firstPageIds.has(item.id))).toBe(false);
   });
 
-  dbTest('getHistoryDetail hides another user\'s content', async () => {
+  dbTest("getHistoryDetail hides another user's content", async () => {
     const userId = await seedUser();
     const fileKey = `users/${userId}/detail.jpg`;
 

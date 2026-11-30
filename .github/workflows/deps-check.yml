@@ -1,0 +1,24 @@
+name: Dependency freshness
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+jobs:
+  outdated:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      # Non-blocking: the report is informational; PRs are handled via issue #12-style batched updates.
+      - name: Report outdated packages
+        run: bun run deps:check
+        continue-on-error: true

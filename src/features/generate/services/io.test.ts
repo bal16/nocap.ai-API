@@ -63,7 +63,9 @@ describe('getImageAsBase64', () => {
   });
 
   test('throws a 400 IMAGE_FETCH_FAILED AppError when the download fails', async () => {
-    const getSpy = spyOn(http, 'get').mockImplementation(() => Promise.reject(new Error('boom')) as never);
+    const getSpy = spyOn(http, 'get').mockImplementation(
+      () => Promise.reject(new Error('boom')) as never
+    );
 
     try {
       const error = (await captureError(() =>

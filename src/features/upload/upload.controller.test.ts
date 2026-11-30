@@ -92,7 +92,7 @@ describe('upload controller', () => {
     ]);
   });
 
-  test('rejects another user\'s fileKey before calling the access service', async () => {
+  test("rejects another user's fileKey before calling the access service", async () => {
     const fakes = createFakes();
     const app = new Elysia().use(errorHandlerPlugin).use(
       createUploadController({

@@ -20,7 +20,7 @@ export default defineConfig([
     },
 
     rules: {
-      'quotes': ['error', 'single'],
+      quotes: ['error', 'single', { avoidEscape: true }],
       'no-console': 'warn',
     },
   },

@@ -86,7 +86,8 @@ function createApp(overrides: {
     createGenerateController({
       authPlugin: fakeAuthPlugin,
       generateContent: (overrides.generateContent ?? (async () => successResult)) as never,
-      getUserHistory: (overrides.getUserHistory ?? (async () => ({ items: [], pageInfo: {} }))) as never,
+      getUserHistory: (overrides.getUserHistory ??
+        (async () => ({ items: [], pageInfo: {} }))) as never,
       getHistoryDetail: (overrides.getHistoryDetail ?? (async () => null)) as never,
     })
   );

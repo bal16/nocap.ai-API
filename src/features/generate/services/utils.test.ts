@@ -97,9 +97,7 @@ describe('typed error factories', () => {
     expect(error).toBeInstanceOf(AppError);
     expect(error.status).toBe(502);
     expect(error.code).toBe('ANALYSIS_SERVICE_DOWN');
-    expect(error.message).toBe(
-      'Layanan Analisis Desain sedang tidak tersedia. Coba lagi nanti.'
-    );
+    expect(error.message).toBe('Layanan Analisis Desain sedang tidak tersedia. Coba lagi nanti.');
   });
 
   test('failAiEmpty builds a 502 AI_EMPTY_RESPONSE AppError', () => {
