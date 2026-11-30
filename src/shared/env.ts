@@ -5,15 +5,10 @@ const EnvSchema = z.object({
   PORT: z
     .string()
     .default('3000')
-    .transform((v) => {
-      const n = Number.parseInt(v, 10);
-      if (Number.isNaN(n)) throw new Error('PORT must be an integer');
-      return n;
-    })
+    .refine((v) => /^\d+$/.test(v.trim()), 'PORT must be an integer')
+    .transform((v) => Number.parseInt(v, 10))
     .refine((n) => n >= 1 && n <= 65_535, 'PORT must be between 1 and 65535'),
-  LOG_LEVEL: z
-    .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace'])
-    .default((process.env.NODE_ENV ?? 'development') === 'development' ? 'debug' : 'info'),
+  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']),
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
 
   // Deprecated: use TRUSTED_ORIGINS for CORS
@@ -24,6 +19,8 @@ const EnvSchema = z.object({
 
   // Auth-related configuration
   AUTH_BASE_PATH: z.string().default('/auth'),
+  BETTER_AUTH_SECRET: z.string().min(1, 'BETTER_AUTH_SECRET is required').optional(),
+  BETTER_AUTH_URL: z.string().min(1, 'BETTER_AUTH_URL is required').optional(),
   GEMINI_API_URL: z.string().min(1, 'GEMINI_API_URL is required'),
   GEMINI_API_KEY: z.string().min(1, 'GEMINI_API_KEY is required'),
   ANALYSIS_API_URL: z.string().min(1, 'ANALYSIS_API_URL is required'),
@@ -37,9 +34,59 @@ const EnvSchema = z.object({
   S3_BUCKET_NAME: z.string().min(1, 'S3_BUCKET_NAME is required'),
   S3_ACCESS_KEY_ID: z.string().min(1, 'S3_ACCESS_KEY_ID is required'),
   S3_SECRET_ACCESS_KEY: z.string().min(1, 'S3_SECRET_ACCESS_KEY is required'),
+}).superRefine((data, ctx) => {
+  if (data.NODE_ENV !== 'production') return;
+
+  for (const key of ['BETTER_AUTH_SECRET', 'BETTER_AUTH_URL'] as const) {
+    if (!data[key]) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [key],
+        message: `${key} is required in production`,
+      });
+    }
+  }
 });
 
-type Env = z.infer<typeof EnvSchema>;
+export type Env = z.infer<typeof EnvSchema>;
+
+export function parseEnv(raw: Record<string, unknown>): Env {
+  const input: Record<string, unknown> = {
+    ...raw,
+    LOG_LEVEL:
+      raw.LOG_LEVEL ?? ((raw.NODE_ENV ?? 'development') === 'development' ? 'debug' : 'info'),
+  };
+  const result = EnvSchema.safeParse(input);
+
+  if (!result.success) {
+    const msg = result.error.issues
+      .map((err) => {
+        const path = err.path.join('.');
+        const val = path ? input[path] : undefined;
+        return `${path}: ${err.message}${val !== undefined ? ` (got: ${JSON.stringify(val)})` : ''}`;
+      })
+      .join('; ');
+    throw new Error(`Invalid environment: ${msg}`);
+  }
+
+  return result.data;
+}
+
+export type NodeEnv = Env['NODE_ENV'];
+
+export function resolveCorsOrigin(
+  nodeEnv: NodeEnv,
+  trustedOrigins?: string
+): string[] | true | false {
+  const origins = (trustedOrigins ?? '')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter((origin) => origin.length > 0);
+
+  if (origins.length > 0) return [...new Set(origins)];
+
+  return nodeEnv === 'production' ? false : true;
+}
 
 const raw = {
   NODE_ENV: Bun.env.NODE_ENV ?? process.env.NODE_ENV,
@@ -51,6 +98,8 @@ const raw = {
   TRUSTED_ORIGINS: Bun.env.TRUSTED_ORIGINS ?? process.env.TRUSTED_ORIGINS,
 
   AUTH_BASE_PATH: Bun.env.AUTH_BASE_PATH ?? process.env.AUTH_BASE_PATH,
+  BETTER_AUTH_SECRET: Bun.env.BETTER_AUTH_SECRET ?? process.env.BETTER_AUTH_SECRET,
+  BETTER_AUTH_URL: Bun.env.BETTER_AUTH_URL ?? process.env.BETTER_AUTH_URL,
   GEMINI_API_URL: Bun.env.GEMINI_API_URL ?? process.env.GEMINI_API_URL,
   GEMINI_API_KEY: Bun.env.GEMINI_API_KEY ?? process.env.GEMINI_API_KEY,
   ANALYSIS_API_URL: Bun.env.ANALYSIS_API_URL ?? process.env.ANALYSIS_API_URL,
@@ -65,20 +114,7 @@ const raw = {
   S3_SECRET_ACCESS_KEY: Bun.env.S3_SECRET_ACCESS_KEY ?? process.env.S3_SECRET_ACCESS_KEY,
 };
 
-const result = EnvSchema.safeParse(raw);
-
-if (!result.success) {
-  const msg = result.error.issues
-    .map((err) => {
-      const path = err.path.join('.');
-      const val = path ? (raw as Record<string, unknown>)[path] : undefined;
-      return `${path}: ${err.message}${val !== undefined ? ` (got: ${JSON.stringify(val)})` : ''}`;
-    })
-    .join('; ');
-  throw new Error(`Invalid environment: ${msg}`);
-}
-
-export const env: Env = result.data;
+export const env: Env = parseEnv(raw);
 
 export function envSummary() {
   return {
