@@ -1,0 +1,28 @@
+meta {
+  name: Google Sign In
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{BASE_URL}}/api/auth/sign-in/social
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "provider": "google",
+    "callbackURL": "/dashboard",
+    "newUserCallbackURL": "/welcome",
+    "errorCallbackURL": "/error",
+    "disableRedirect": false,
+    "scopes": ["email", "profile"],
+    "requestSignUp": false
+  }
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

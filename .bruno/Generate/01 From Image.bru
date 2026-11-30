@@ -1,0 +1,35 @@
+meta {
+  name: Generate From Image
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{BASE_URL}}/generate/from-image
+  body: json
+  auth: bearer
+}
+
+body:json {
+  {
+    "follower": 10,
+    "hour": 10,
+    "day": 1,
+    "caption_len": 120,
+    "hastag_count": 3,
+    "fileKey": "{{FILE_KEY}}",
+    "tasks": ["curation", "caption", "songs", "topics", "engagement"],
+    "language": "id",
+    "context": { "postIntent": "travel vlog" },
+    "limits": { "maxSongs": 5, "maxTopics": 8 }
+  }
+}
+
+auth:bearer {
+  token: {{ACCESS_TOKEN}}
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

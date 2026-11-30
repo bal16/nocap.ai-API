@@ -1,0 +1,25 @@
+meta {
+  name: Sign In Email
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{BASE_URL}}/api/auth/sign-in/email
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "email": "user@example.com",
+    "password": "StrongP@ssw0rd!",
+    "callbackURL": "/",
+    "rememberMe": true
+  }
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}
