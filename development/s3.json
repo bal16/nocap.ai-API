@@ -1,11 +1,11 @@
 {
   "identities": [
     {
-      "name": "admin",
+      "name": "dev-only",
       "credentials": [
         {
-          "accessKey": "admin123",
-          "secretKey": "password123"
+          "accessKey": "dev-only-access-key",
+          "secretKey": "dev-only-secret-key"
         }
       ],
       "actions": ["Read", "Write", "List", "Tagging", "Admin"]
