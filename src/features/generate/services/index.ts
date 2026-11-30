@@ -3,123 +3,32 @@ import type { GenerateRequest, GenerateResponse } from '../models/generate.model
 import type { ChatbotApiResponse } from '../models/chatbot.model';
 import { prisma } from '../../../config/db';
 import { chatAI } from '../../../config/fetcher';
-import { cleanFencedJson, KnownErrors, safeJsonParse, serviceLogger, sliceIfNeeded } from './utils';
+import { AppError, isAppError } from '../../../shared/errors';
+import { mimeTypeFromFileKey } from '../../../shared/file-key';
+import { failAiEmpty, parseAiResponse, serviceLogger } from './utils';
+import { saveGeneration } from './history.repository';
+import { parseHistoryQuery, type HistoryQueryInput } from './history.query';
 import { getDesignAnalysis, getEngagementPrediction, getImageAsBase64 } from './io';
 import { buildAnalysisContext, buildPrompt } from './prompts';
-import { getPreSignedAccess } from '../../upload/upload.service';
+import { buildFinalResult } from './result.mapper';
+import { getAccessUrlForUser, getPreSignedAccess } from '../../upload/upload.service';
 
-/**
- * Persistence (normalized)
- */
-const saveHistory = async (userId: string, fileKey: string, result: GenerateResponse) => {
+const persistGenerated = async (
+  userId: string,
+  fileKey: string,
+  result: GenerateResponse,
+  save: typeof saveGeneration = saveGeneration
+) => {
   try {
-    // 1) Create GeneratedContent (fileKey-first)
-    const content = await prisma.generatedContent.create({
-      data: { userId, fileKey },
-      select: { id: true },
-    });
-
-    // 2) Caption + alternatives
-    if (result.caption?.text) {
-      const caption = await prisma.caption.create({
-        data: {
-          contentId: content.id,
-          text: result.caption.text,
-        },
-        select: { id: true },
-      });
-
-      const alternatives = result.caption.alternatives ?? [];
-      if (alternatives.length) {
-        await prisma.captionAlternative.createMany({
-          data: alternatives.map((text) => ({ captionId: caption.id, text })),
-        });
-      }
-    }
-
-    // 3) Curation + labels
-    if (result.curation) {
-      const curation = await prisma.curation.create({
-        data: {
-          contentId: content.id,
-          isAppropriate: result.curation.isAppropriate,
-          risk:
-            result.curation.risk === 'low' ||
-            result.curation.risk === 'medium' ||
-            result.curation.risk === 'high'
-              ? result.curation.risk
-              : 'low',
-          notes: result.curation.notes || null,
-        },
-        select: { id: true },
-      });
-
-      const labels = result.curation.labels ?? [];
-      if (labels.length) {
-        await prisma.curationLabel.createMany({
-          data: labels.map((label) => ({ curationId: curation.id, label })),
-        });
-      }
-    }
-
-    // 4) Engagement + drivers + suggestions
-    if (result.engagement) {
-      const engagement = await prisma.engagement.create({
-        data: {
-          contentId: content.id,
-          estimatedScore: result.engagement.estimatedScore ?? 0.5,
-          estimatedLikes: result.engagement.estimatedLikes ?? 0,
-        },
-        select: { id: true },
-      });
-
-      const drivers = result.engagement.drivers ?? [];
-      if (drivers.length) {
-        await prisma.engagementDriver.createMany({
-          data: drivers.map((text) => ({ engagementId: engagement.id, text })),
-        });
-      }
-
-      const suggestions = result.engagement.suggestions ?? [];
-      if (suggestions.length) {
-        await prisma.engagementSuggestion.createMany({
-          data: suggestions.map((text) => ({ engagementId: engagement.id, text })),
-        });
-      }
-    }
-
-    // 5) Songs
-    const songs = result.songs ?? [];
-    if (songs.length) {
-      await prisma.songRecommendation.createMany({
-        data: songs.map((s) => ({
-          contentId: content.id,
-          title: s.title,
-          artist: s.artist,
-          reason: s.reason || null,
-        })),
-      });
-    }
-
-    // 6) Topics
-    const topics = result.topics ?? [];
-    if (topics.length) {
-      await prisma.topicRecommendation.createMany({
-        data: topics.map((t) => ({
-          contentId: content.id,
-          topic: t.topic,
-          confidence: t.confidence ?? null,
-        })),
-      });
-    }
-
+    await save(prisma, userId, fileKey, result);
     serviceLogger.info('History saved to database successfully');
-  } catch (dbError) {
-    serviceLogger.error({ err: dbError }, 'Failed to save history to database');
+  } catch (err) {
+    serviceLogger.error({ err }, 'Failed to save history to database');
+    throw new AppError(500, 'PERSISTENCE_FAILED', 'Failed to save generation history');
   }
 };
 
-export const callChatAI = async (promptText: string, base64Image: string) => {
+export const callChatAI = async (promptText: string, base64Image: string, mimeType: string) => {
   const payload = {
     contents: [
       {
@@ -127,7 +36,7 @@ export const callChatAI = async (promptText: string, base64Image: string) => {
           { text: promptText },
           {
             inline_data: {
-              mime_type: 'image/jpeg',
+              mime_type: mimeType,
               data: base64Image,
             },
           },
@@ -144,36 +53,37 @@ export const callChatAI = async (promptText: string, base64Image: string) => {
   const rawText =
     candidate?.content?.parts?.find((p) => typeof p.text === 'string')?.text ?? undefined;
   if (!rawText) {
-    throw new Error(KnownErrors.AI_EMPTY_RESPONSE);
+    throw failAiEmpty();
   }
-  const cleaned = cleanFencedJson(rawText);
-  return safeJsonParse<Partial<GenerateResponse>>(cleaned);
+  return parseAiResponse(rawText);
 };
 
 /**
  * Public API
  */
+type GenerateContentDeps = {
+  save?: typeof saveGeneration;
+};
+
 export const generateContent = async (
   userId: string,
-  body: GenerateRequest
+  body: GenerateRequest,
+  deps: GenerateContentDeps = {}
 ): Promise<GenerateResponse> => {
   const startedAt = Date.now();
   serviceLogger.info({ userId }, 'Starting content generation');
 
   const maxSongs = body.limits?.maxSongs ?? 5;
-  const maxTopics = body.limits?.maxTopics ?? 5;
+  const maxTopics = body.limits?.maxTopics ?? 8;
 
   // Require fileKey
   if (!body.fileKey) {
     throw new Error('fileKey is required');
   }
+  const sourceUrl = await getAccessUrlForUser(userId, body.fileKey).then((res) => res.accessUrl);
 
-  const sourceUrl = await getPreSignedAccess(body.fileKey).then((res) => res.accessUrl);
-
-  const designData = await getDesignAnalysis(sourceUrl).catch((err) => {
-    if (err instanceof Error && err.message === KnownErrors.ANALYSIS_UNAVAILABLE) {
-      throw err;
-    }
+  const designData = await getDesignAnalysis(sourceUrl).catch((err: unknown) => {
+    if (isAppError(err)) throw err;
     return null;
   });
 
@@ -184,31 +94,20 @@ export const generateContent = async (
     caption_len: body.caption_len,
     hastag_count: body.hastag_count,
   }).catch((err: unknown) => {
-    if (err instanceof Error && err.message === KnownErrors.ANALYSIS_UNAVAILABLE) {
-      throw err;
-    }
+    if (isAppError(err)) throw err;
     return null;
   });
   if (!designData) {
     serviceLogger.warn('Design analysis unavailable, proceeding without it');
 
-    const finalResult: GenerateResponse = {
+    const finalResult = buildFinalResult({
       imageUrl: sourceUrl,
-      curation: {
-        isAppropriate: true,
-        risk: 'low',
-        notes: 'Design analysis unavailable',
-        labels: [],
-      },
-      caption: { text: '', alternatives: [] },
-      songs: [],
-      topics: [],
-      engagement: { estimatedScore: 0.5, estimatedLikes: 0, drivers: [], suggestions: [] },
-      meta: { language: body.language || 'id', generatedAt: new Date().toISOString() },
-    };
+      language: body.language || 'id',
+      maxSongs,
+      maxTopics,
+    });
 
-    // Persist minimal history with fileKey
-    saveHistory(userId, body.fileKey, finalResult).catch(() => {});
+    await persistGenerated(userId, body.fileKey, finalResult, deps.save);
 
     serviceLogger.info(
       { userId, durationMs: Date.now() - startedAt },
@@ -233,8 +132,9 @@ export const generateContent = async (
 
   let aiData: Partial<GenerateResponse>;
   try {
-    aiData = await callChatAI(promptText, base64Image);
+    aiData = await callChatAI(promptText, base64Image, mimeTypeFromFileKey(body.fileKey));
   } catch (error) {
+    if (isAppError(error)) throw error;
     if (axios.isAxiosError(error)) {
       const ax = error as AxiosError;
       serviceLogger.error(
@@ -242,33 +142,21 @@ export const generateContent = async (
         'Chatbot API Error'
       );
     }
-    if (error instanceof Error && error.message === KnownErrors.AI_EMPTY_RESPONSE) throw error;
     serviceLogger.error({ err: error }, 'Internal Error while calling Chat AI');
     throw error;
   }
 
-  const finalResult: GenerateResponse = {
+  const finalResult = buildFinalResult({
     imageUrl: sourceUrl,
-    curation: {
-      isAppropriate: (designData.data.isAppropriate || aiData.curation?.isAppropriate) ?? true,
-      risk: aiData.curation?.risk ?? 'low',
-      notes: aiData.curation?.notes ?? '',
-      labels: aiData.curation?.labels ?? [],
-    },
-    caption: { text: aiData.caption?.text ?? '', alternatives: aiData.caption?.alternatives ?? [] },
-    songs: sliceIfNeeded(aiData.songs, maxSongs),
-    topics: sliceIfNeeded(aiData.topics, maxTopics),
-    engagement: {
-      estimatedLikes: likesPrediction?.data.likes ?? 0,
-      estimatedScore: aiData.engagement?.estimatedScore ?? 0.5,
-      drivers: aiData.engagement?.drivers ?? [],
-      suggestions: aiData.engagement?.suggestions ?? [],
-    },
-    meta: { language, generatedAt: new Date().toISOString() },
-  };
+    language,
+    maxSongs,
+    maxTopics,
+    designData,
+    aiData,
+    likesPrediction,
+  });
 
-  // Persist into normalized tables with fileKey
-  saveHistory(userId, body.fileKey, finalResult).catch(() => {});
+  await persistGenerated(userId, body.fileKey, finalResult, deps.save);
 
   serviceLogger.info(
     { userId, durationMs: Date.now() - startedAt },
@@ -277,12 +165,24 @@ export const generateContent = async (
   return finalResult;
 };
 
-export const getUserHistory = async (userId: string, limitStr: string = '20') => {
-  const limit = parseInt(limitStr) || 20;
+type HistoryDeps = {
+  db?: typeof prisma;
+  presign?: typeof getPreSignedAccess;
+};
 
-  const generatedContent = await prisma.generatedContent.findMany({
+export const getUserHistory = async (
+  userId: string,
+  query: HistoryQueryInput = {},
+  deps: HistoryDeps = {}
+) => {
+  const db = deps.db ?? prisma;
+  const presign = deps.presign ?? getPreSignedAccess;
+  const { limit, cursor } = parseHistoryQuery(query);
+
+  const generatedContent = await db.generatedContent.findMany({
     where: { userId },
     take: limit + 1,
+    ...(cursor ? { skip: 1, cursor: { id: cursor } } : {}),
     orderBy: { createdAt: 'desc' },
     select: {
       id: true,
@@ -300,13 +200,12 @@ export const getUserHistory = async (userId: string, limitStr: string = '20') =>
   const hasNextPage = generatedContent.length > limit;
 
   if (hasNextPage) {
-    const nextItem = generatedContent.pop();
-    nextCursor = nextItem!.id;
+    nextCursor = generatedContent.pop()?.id ?? null;
   }
 
   const items = await Promise.all(
     generatedContent.map(async (item) => {
-      const imageUrl = await getPreSignedAccess(item.fileKey).then((res) => res.accessUrl);
+      const imageUrl = (await presign(item.fileKey)).accessUrl;
 
       return { ...item, imageUrl, createdAt: item.createdAt.toISOString() };
     })
@@ -318,9 +217,16 @@ export const getUserHistory = async (userId: string, limitStr: string = '20') =>
   };
 };
 
-export const getHistoryDetail = async (userId: string, historyId: string) => {
-  const item = await prisma.generatedContent.findUnique({
-    where: { id: historyId },
+export const getHistoryDetail = async (
+  userId: string,
+  historyId: string,
+  deps: HistoryDeps = {}
+) => {
+  const db = deps.db ?? prisma;
+  const presign = deps.presign ?? getPreSignedAccess;
+
+  const item = await db.generatedContent.findFirst({
+    where: { id: historyId, userId },
     include: {
       caption: { include: { alternatives: true } },
       curation: { include: { labels: true } },
@@ -331,13 +237,12 @@ export const getHistoryDetail = async (userId: string, historyId: string) => {
   });
 
   if (!item) return null;
-  if (item.userId !== userId) throw new Error('Unauthorized Access');
 
   return {
     item: {
       id: item.id,
       fileKey: item.fileKey,
-      imageUrl: await getPreSignedAccess(item.fileKey).then((res) => res.accessUrl),
+      imageUrl: (await presign(item.fileKey)).accessUrl,
       curation: {
         isAppropriate: item.curation?.isAppropriate ?? true,
         risk: item.curation?.risk ?? 'low',

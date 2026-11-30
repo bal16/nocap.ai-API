@@ -46,14 +46,6 @@ export const GenerateResponseSchema = z.object({
   meta: MetaSchema,
 });
 
-// Error schema
-export const ErrorResponseSchema = z.object({
-  status: z.number(),
-  message: z.string(),
-  code: z.string().optional(),
-  hint: z.string().optional(),
-});
-
 // Types
 export type GenerateRequest = z.infer<typeof GenerateRequestSchema>;
 export type GenerateResponse = z.infer<typeof GenerateResponseSchema>;

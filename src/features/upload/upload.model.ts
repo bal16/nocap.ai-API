@@ -1,5 +1,7 @@
 import * as z from 'zod';
 
+import { DEFAULT_MAX_SIZE } from '../../config/s3';
+
 export const UploadRequestSchema = z.object({
   fileName: z
     .string()
@@ -8,13 +10,8 @@ export const UploadRequestSchema = z.object({
   contentType: z
     .string()
     .min(1, 'contentType is required')
-    .refine(
-      (ct) =>
-        /^image\/(png|jpeg|jpg|webp|gif)$/.test(ct) ||
-        /^application\/(pdf|octet-stream)$/.test(ct) ||
-        /^text\/(plain)$/.test(ct),
-      'Unsupported content type'
-    ),
+    .refine((ct) => /^image\/(png|jpeg|jpg|webp|gif)$/.test(ct), 'Unsupported content type'),
+  fileSize: z.number().int().min(1).max(DEFAULT_MAX_SIZE).optional(),
 });
 
 export const UploadResponseSchema = z.object({

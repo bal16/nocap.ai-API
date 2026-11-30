@@ -269,9 +269,15 @@ Get a pre-signed URL to upload an image directly to storage (S3 Compatible). The
 ```json
 {
   "fileName": "profile.png",
-  "contentType": "image/png"
+  "contentType": "image/png",
+  "fileSize": 524288
 }
 ```
+
+Notes:
+
+- Only image MIME types are accepted: `image/jpeg`, `image/jpg`, `image/png`, `image/webp`, `image/gif`.
+- `fileSize` is optional; when supplied it must be between 1 and 5,242,880 bytes and is signed into the presigned PUT.
 
 **Response (Success)**:
 
@@ -328,7 +334,9 @@ Generate a short-lived access URL to read an uploaded image by its fileKey.
 
 ```json
 {
-  "message": "fileKey is required"
+  "status": 403,
+  "message": "You do not have access to this file",
+  "code": "FORBIDDEN"
 }
 ```
 
@@ -364,8 +372,8 @@ Generate curation, caption, songs, topics, and engagement analytics from an imag
 
 Notes:
 
-- fileKey is required. Server derives a short-lived access URL internally from fileKey.
-- imageUrl is optional and only for back-compat; service will prefer fileKey.
+- fileKey is required. Server derives a short-lived access URL internally from fileKey and verifies that the key belongs to the authenticated user.
+- imageUrl is accepted for backwards compatibility but is ignored; always send fileKey. Generated image URLs are always fresh presigned URLs.
 
 **Response (Success)**:
 
@@ -456,6 +464,7 @@ Fetch generated outputs history for the current session.
 
 ```json
 {
+  "status": 401,
   "message": "Unauthorized",
   "code": "AUTH_REQUIRED"
 }
@@ -478,7 +487,6 @@ Fetch a single generated item by ID.
   "item": {
     "id": "hist_001",
     "fileKey": "users/123/posts/foto-unik.jpg",
-    "tasks": ["curation", "caption", "songs", "topics", "engagement"],
     "curation": {
       "isAppropriate": true,
       "labels": ["outdoor", "landscape"],
@@ -512,6 +520,7 @@ Fetch a single generated item by ID.
 
 ```json
 {
+  "status": 401,
   "message": "Unauthorized",
   "code": "AUTH_REQUIRED"
 }

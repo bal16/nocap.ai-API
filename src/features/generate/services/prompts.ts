@@ -1,4 +1,8 @@
+import * as z from 'zod';
 import type { AnalyzeResponse } from '../models/ai-service.model';
+import { AiResponseSchema } from '../models/response.model';
+
+const aiResponseJsonSchema = JSON.stringify(z.toJSONSchema(AiResponseSchema), null, 2);
 
 /**
  * Prompt
@@ -35,25 +39,9 @@ Target Language: ${language}.
 
 STRICTLY output a JSON object matching this schema.
 Respect the array limits defined below:
-{
-  "curation": {
-    "isAppropriate": boolean,
-    "labels": ["string"],
-    "risk": "low" | "medium" | "high",
-    "notes": "string (Moderation notes)"
-  },
-  "caption": {
-    "text": "string (engaging caption)",
-    "alternatives": ["string"]
-  },
-  "songs": [ {"title": "string", "artist": "string", "reason": "string"} ] (MAXIMUM ${maxSongs} items),
-  "topics": [ {"topic": "string", "confidence": number} ] (MAXIMUM ${maxTopics} items),
-  "engagement": {
-    "estimatedScore": number (0.0 - 1.0),
-    "drivers": ["string"],
-    "suggestions": ["string"]
-  }
-}
+- songs: MAXIMUM ${maxSongs} items
+- topics: MAXIMUM ${maxTopics} items
+${aiResponseJsonSchema}
 Do not wrap in markdown. Just raw JSON.
 `.trim();
 };

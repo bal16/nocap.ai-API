@@ -9,15 +9,16 @@ import {
 } from './response.model';
 
 export const HistoryQuerySchema = z.object({
-  // Query params come as strings
-  limit: z.string().default('20').optional(),
+  // Query params come as strings; limits are clamped in parseHistoryQuery
+  limit: z.string().optional(),
+  cursor: z.string().optional(),
 });
 
 export const HistoryListResponseSchema = z.object({
   items: z.array(
     z.object({
       id: z.string(),
-      fileKey: z.union([z.string(), z.null()]),
+      fileKey: z.string(),
       imageUrl: z.string(),
       engagement: z
         .object({

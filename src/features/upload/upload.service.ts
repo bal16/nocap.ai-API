@@ -7,6 +7,7 @@ import {
   REGION,
 } from '../../config/s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { assertOwnedFileKey } from '../../shared/file-key';
 
 export const getAccessUrl = async (fileKey: string) => {
   const getCommand = new GetObjectCommand({
@@ -19,12 +20,15 @@ export const getAccessUrl = async (fileKey: string) => {
   });
 };
 
-export const getUploadUrl = async (fileKey: string, contentType: string) => {
-  const putCommand = new PutObjectCommand({
-    Bucket: BUCKET_NAME,
-    Key: fileKey,
-    ContentType: contentType,
-  });
+export const buildPutObjectInput = (fileKey: string, contentType: string, fileSize?: number) => ({
+  Bucket: BUCKET_NAME,
+  Key: fileKey,
+  ContentType: contentType,
+  ...(fileSize ? { ContentLength: fileSize } : {}),
+});
+
+export const getUploadUrl = async (fileKey: string, contentType: string, fileSize?: number) => {
+  const putCommand = new PutObjectCommand(buildPutObjectInput(fileKey, contentType, fileSize));
 
   return await getSignedUrl(s3, putCommand, {
     expiresIn: EXPIRATION_TIME_UPLOAD,
@@ -60,14 +64,15 @@ const generateFileKey = (userId: string, contentType: string, originalFileName?:
 export const getPreSignedUpload = async (
   userId: string,
   contentType: string,
-  originalFileName?: string
+  originalFileName?: string,
+  fileSize?: number
 ) => {
   if (!contentType) {
     throw new Error('contentType is required');
   }
 
   const fileKey = generateFileKey(userId, contentType, originalFileName);
-  const uploadUrl = await getUploadUrl(fileKey, contentType);
+  const uploadUrl = await getUploadUrl(fileKey, contentType, fileSize);
 
   // Clients can persist bucket/region along with fileKey if needed
   return { uploadUrl, fileKey, bucket: BUCKET_NAME, region: REGION };
@@ -79,4 +84,17 @@ export const getPreSignedUpload = async (
 export const getPreSignedAccess = async (fileKey: string) => {
   const accessUrl = await getAccessUrl(fileKey);
   return { accessUrl, fileKey, bucket: BUCKET_NAME, region: REGION };
+};
+
+/**
+ * Generate an access URL only for a file key owned by the given user.
+ * The optional presign function is an injection seam for callers and tests.
+ */
+export const getAccessUrlForUser = async (
+  userId: string,
+  fileKey: string,
+  presign: typeof getPreSignedAccess = getPreSignedAccess
+) => {
+  assertOwnedFileKey(userId, fileKey);
+  return presign(fileKey);
 };

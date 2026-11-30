@@ -2,20 +2,23 @@ import { betterAuth } from 'better-auth';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
 import { openAPI, bearer } from 'better-auth/plugins';
 import { prisma } from './db';
-import { env } from '../shared/env';
+import { env, resolveCorsOrigin } from '../shared/env';
+import { buildCookieAttributes } from '../shared/cookie';
+
+const trustedOrigins = resolveCorsOrigin(env.NODE_ENV, env.TRUSTED_ORIGINS);
 
 export const auth = betterAuth({
   database: prismaAdapter(prisma, {
     provider: 'postgresql',
   }),
 
-  trustedOrigins: env.TRUSTED_ORIGINS ? env.TRUSTED_ORIGINS.split(',') : [],
+  secret: env.BETTER_AUTH_SECRET,
+  ...(env.BETTER_AUTH_URL ? { baseURL: env.BETTER_AUTH_URL } : {}),
+
+  trustedOrigins: Array.isArray(trustedOrigins) ? trustedOrigins : [],
 
   advanced: {
-    defaultCookieAttributes: {
-      sameSite: 'None',
-      secure: true,
-    },
+    defaultCookieAttributes: buildCookieAttributes(env.NODE_ENV),
   },
 
   plugins: [openAPI(), bearer()],

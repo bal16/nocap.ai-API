@@ -1,7 +1,6 @@
 import axios from 'axios';
 import { aiService, http } from '../../../config/fetcher';
-import { env } from '../../../shared/env';
-import { KnownErrors, serviceLogger } from './utils';
+import { failAnalysisUnavailable, failImageInaccessible, serviceLogger } from './utils';
 import type { AnalyzeResponse, PredictionResponse } from '../models/ai-service.model';
 
 /**
@@ -12,18 +11,13 @@ export const getImageAsBase64 = async (imageUrl: string): Promise<string> => {
     const response = await http.get<ArrayBuffer>(imageUrl, { responseType: 'arraybuffer' });
     return Buffer.from(response.data).toString('base64');
   } catch (error) {
-    serviceLogger.error({ imageUrl, error }, 'Failed to download image');
-    throw new Error(KnownErrors.IMAGE_INACCESSIBLE);
+    // Never log the signed URL itself.
+    serviceLogger.error({ err: error }, 'Failed to download image');
+    throw failImageInaccessible();
   }
 };
 
 export const getDesignAnalysis = async (imageUrl: string) => {
-  // Optional: allow skipping if env not configured
-  if (!env.ANALYSIS_API_URL) {
-    serviceLogger.warn('SKIP ANALYSIS: ANALYSIS_API_URL not set in env');
-    return null;
-  }
-
   try {
     const response = await aiService.post<AnalyzeResponse>('/analyze', { url: imageUrl });
     serviceLogger.info(
@@ -40,7 +34,7 @@ export const getDesignAnalysis = async (imageUrl: string) => {
     } else {
       serviceLogger.error({ err: error }, 'Design Analysis connection error');
     }
-    throw new Error(KnownErrors.ANALYSIS_UNAVAILABLE);
+    throw failAnalysisUnavailable();
   }
 };
 
@@ -59,12 +53,6 @@ export const getEngagementPrediction = async ({
   caption_len,
   hastag_count,
 }: EngagementParams) => {
-  // Optional: allow skipping if env not configured
-  if (!env.ANALYSIS_API_URL) {
-    serviceLogger.warn('SKIP ANALYSIS: ANALYSIS_API_URL not set in env');
-    return null;
-  }
-
   try {
     const response = await aiService.post<PredictionResponse>('/predict', {
       follower,
@@ -87,6 +75,6 @@ export const getEngagementPrediction = async ({
     } else {
       serviceLogger.error({ err: error }, 'Engagement Prediction connection error');
     }
-    throw new Error(KnownErrors.ANALYSIS_UNAVAILABLE);
+    throw failAnalysisUnavailable();
   }
 };

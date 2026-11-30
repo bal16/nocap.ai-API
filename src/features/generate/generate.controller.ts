@@ -4,101 +4,82 @@ import { loggerPlugins } from '../../plugins/logger';
 import { betterAuthPlugin } from '../../plugins/better-auth';
 import { openApiPlugins } from '../../plugins/open-api';
 
+import { AppError, toErrorResponse } from '../../shared/errors';
+
 import { generateContent, getHistoryDetail, getUserHistory } from './services';
 import { analyzeContentSchema, getHistoryDetailSchema, getHistorySchema } from './generate.docs';
 
-export const contentGeneratorController = new Elysia({
-  name: 'Generate Controller',
-  prefix: '/generate',
-})
-  .use(loggerPlugins)
-  .use(openApiPlugins)
-  .use(betterAuthPlugin)
-  .post(
-    '/from-image',
-    async ({ body, user, set }) => {
-      try {
-        const result = await generateContent(user.id, body);
-        set.status = 200;
-        return result;
-      } catch (err: unknown) {
-        set.status = 500;
-        if (err instanceof Error) {
-          if (err.message.includes('Image URL not accessible')) {
-            set.status = 400;
-            return {
-              status: 400,
-              message: 'Image URL not accessible',
-              code: 'IMAGE_FETCH_FAILED',
-              hint: 'Ensure the image is publicly accessible or provide a valid signed URL.',
-            };
-          }
-          if (err.message.includes('Layanan Analisis Desain sedang tidak tersedia')) {
-            set.status = 502;
-            return { status: 502, message: err.message, code: 'ANALYSIS_SERVICE_DOWN' };
-          }
-          if (err.message === 'Gambar tidak sesuai kriteria (Inappropriate).') {
-            set.status = 400;
-            return { status: 400, message: err.message, code: 'CONTENT_MODERATION_REJECTED' };
-          }
-          return { status: 500, message: err.message };
-        }
-        return { status: 500, message: 'Internal Server Error' };
-      }
-    },
-    {
-      ...analyzeContentSchema,
-      auth: true,
-    }
-  )
-  .get(
-    '/history',
-    async ({ query, user, set }) => {
-      try {
-        const result = await getUserHistory(user.id, query.limit);
-        set.status = 200;
-        // return { status: 200, message: 'History fetched successfully',  ...result };
-        return result;
-      } catch (err: unknown) {
-        set.status = 500;
-        const errorMessage = err instanceof Error ? err.message : 'Unknown error occurred';
-        return {
-          status: 500,
-          message: errorMessage,
-          code: 'HISTORY_FETCH_FAILED',
-          hint: 'Please try again later or contact support if the issue persists.',
-        };
-      }
-    },
-    {
-      ...getHistorySchema,
-      auth: true,
-    }
-  )
-  .get(
-    '/history/:id',
-    async ({ params, user, set }) => {
-      try {
-        const result = await getHistoryDetail(user.id, params.id);
+type GenerateControllerDeps = {
+  generateContent?: typeof generateContent;
+  getUserHistory?: typeof getUserHistory;
+  getHistoryDetail?: typeof getHistoryDetail;
+  authPlugin?: Elysia;
+};
 
-        if (!result) {
-          set.status = 404;
-          return { status: 404, message: 'History not found' };
+export const createGenerateController = ({
+  generateContent: generate = generateContent,
+  getUserHistory: listHistory = getUserHistory,
+  getHistoryDetail: readHistory = getHistoryDetail,
+  authPlugin = betterAuthPlugin as unknown as Elysia,
+}: GenerateControllerDeps = {}) =>
+  new Elysia({
+    name: 'Generate Controller',
+    prefix: '/generate',
+  })
+    .use(loggerPlugins)
+    .use(openApiPlugins)
+    .use(authPlugin as unknown as typeof betterAuthPlugin)
+    .post(
+      '/from-image',
+      async ({ body, user, set }) => {
+        try {
+          return await generate(user.id, body);
+        } catch (err) {
+          const error = toErrorResponse(err);
+          set.status = error.status;
+          return error;
         }
-
-        set.status = 200;
-        return result;
-      } catch (err: unknown) {
-        if (err instanceof Error && err.message === 'Unauthorized Access') {
-          set.status = 403;
-          return { status: 403, message: 'You don\'t have permission to view this item' };
-        }
-        set.status = 500;
-        return { status: 500, message: 'Internal Server Error' };
+      },
+      {
+        ...analyzeContentSchema,
+        auth: true,
       }
-    },
-    {
-      ...getHistoryDetailSchema,
-      auth: true,
-    }
-  );
+    )
+    .get(
+      '/history',
+      async ({ query, user, set }) => {
+        try {
+          return await listHistory(user.id, query);
+        } catch (err) {
+          const error = toErrorResponse(err);
+          set.status = error.status;
+          return error;
+        }
+      },
+      {
+        ...getHistorySchema,
+        auth: true,
+      }
+    )
+    .get(
+      '/history/:id',
+      async ({ params, user, set }) => {
+        try {
+          const result = await readHistory(user.id, params.id);
+
+          if (!result) throw new AppError(404, 'NOT_FOUND', 'History not found');
+
+          return result;
+        } catch (err) {
+          const error = toErrorResponse(err);
+          set.status = error.status;
+          return error;
+        }
+      },
+      {
+        ...getHistoryDetailSchema,
+        auth: true,
+      }
+    );
+
+export const contentGeneratorController = createGenerateController();

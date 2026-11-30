@@ -1,4 +1,6 @@
-import * as z from 'zod';
+import { EXPIRATION_TIME_ACCESS } from '../../config/s3';
+import { ErrorResponseSchema } from '../../shared/errors';
+
 import {
   UploadRequestSchema,
   UploadResponseSchema,
@@ -10,7 +12,7 @@ export const generatePresignUrlSchema = {
   detail: {
     summary: 'Generate pre-signed upload URL',
     description:
-      'Returns a pre-signed URL to upload an image along with fileKey. Access URLs are generated separately on read.',
+      'Returns a pre-signed URL to upload an image along with fileKey. Access URLs are generated separately on read. The 5MB limit is enforced when fileSize is supplied.',
     operationId: 'generateImagePresignUrl',
     tags: ['Upload'],
     security: [{ bearerAuth: [] }],
@@ -21,6 +23,7 @@ export const generatePresignUrlSchema = {
           example: {
             fileName: 'foto-unik.jpg',
             contentType: 'image/jpeg',
+            fileSize: 524288,
           },
         },
       },
@@ -48,7 +51,7 @@ export const generatePresignUrlSchema = {
   body: UploadRequestSchema,
   response: {
     200: UploadResponseSchema,
-    401: z.object({ message: z.string() }),
+    401: ErrorResponseSchema,
   },
 };
 
@@ -80,7 +83,7 @@ export const generateAccessUrlSchema = {
               fileKey: 'users/123/550e8400-e29b-41d4-a716-446655440000.jpg',
               bucket: 'my-bucket',
               region: 'us-east-1',
-              expiresIn: 300,
+              expiresIn: EXPIRATION_TIME_ACCESS,
             },
           },
         },
@@ -91,6 +94,6 @@ export const generateAccessUrlSchema = {
   body: AccessUrlRequestSchema,
   response: {
     200: AccessUrlResponseSchema,
-    401: z.object({ message: z.string() }),
+    401: ErrorResponseSchema,
   },
 };
