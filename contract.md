@@ -374,6 +374,7 @@ Notes:
 
 - fileKey is required. Server derives a short-lived access URL internally from fileKey and verifies that the key belongs to the authenticated user.
 - imageUrl is accepted for backwards compatibility but is ignored; always send fileKey. Generated image URLs are always fresh presigned URLs.
+- Rate limited to 5 requests per minute per user (bearer token) or IP. Exceeding the limit returns 429 with `{status:429,message:'Too Many Requests',code:'RATE_LIMITED'}`.
 
 **Response (Success)**:
 

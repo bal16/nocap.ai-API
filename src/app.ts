@@ -6,6 +6,7 @@ import { loggerPlugins } from './plugins/logger';
 import { openApiPlugins } from './plugins/open-api';
 import { corsPlugins } from './plugins/cors';
 import { errorHandlerPlugin } from './plugins/error-handler';
+import { createAiRateLimit } from './plugins/rate-limit';
 
 import { uploadController } from './features/upload/upload.controller';
 import { contentGeneratorController } from './features/generate/generate.controller';
@@ -17,6 +18,7 @@ export const createApp = () =>
     .use(loggerPlugins)
     .use(betterAuthPlugin)
     .use(openApiPlugins)
+    .use(createAiRateLimit())
     .use(uploadController)
     .use(contentGeneratorController)
     .get('/', () => 'NoCap.AI API is running!')

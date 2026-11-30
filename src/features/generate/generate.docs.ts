@@ -81,6 +81,18 @@ export const analyzeContentSchema = {
         },
       },
       401: { description: 'Unauthorized' },
+      429: {
+        description: 'Rate limit exceeded',
+        content: {
+          'application/json': {
+            example: {
+              status: 429,
+              message: 'Too Many Requests',
+              code: 'RATE_LIMITED',
+            },
+          },
+        },
+      },
       502: { description: 'Analysis service unavailable' },
     },
   },
@@ -89,6 +101,7 @@ export const analyzeContentSchema = {
     200: GenerateResponseSchema,
     400: ErrorResponseSchema,
     401: ErrorResponseSchema,
+    429: ErrorResponseSchema,
     500: ErrorResponseSchema,
     502: ErrorResponseSchema,
   },
