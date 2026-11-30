@@ -45,15 +45,48 @@ const successResult = {
   meta: { language: 'id', generatedAt: '2026-01-01T00:00:00.000Z' },
 };
 
+const historyListResult = {
+  items: [
+    {
+      id: 'clx000000000000000000000',
+      fileKey: 'users/user_1/x.jpg',
+      imageUrl: 'https://example.com/access',
+      engagement: { estimatedScore: 0.78 },
+      createdAt: '2026-01-01T00:00:00.000Z',
+    },
+  ],
+  pageInfo: { limit: 20, nextCursor: null, hasNextPage: false },
+};
+
+const historyDetailResult = {
+  item: {
+    id: 'clx000000000000000000000',
+    fileKey: 'users/user_1/x.jpg',
+    imageUrl: 'https://example.com/access',
+    curation: { isAppropriate: true, risk: 'low', notes: '', labels: [] },
+    caption: { text: 'hello', alternatives: [] },
+    songs: [],
+    topics: [],
+    engagement: {
+      estimatedLikes: 10,
+      estimatedScore: 0.78,
+      drivers: [],
+      suggestions: [],
+    },
+    meta: { language: 'id', generatedAt: '2026-01-01T00:00:00.000Z' },
+  },
+};
+
 function createApp(overrides: {
   generateContent?: () => Promise<unknown>;
+  getUserHistory?: () => Promise<unknown>;
   getHistoryDetail?: () => Promise<unknown>;
 }) {
   return new Elysia().use(errorHandlerPlugin).use(
     createGenerateController({
       authPlugin: fakeAuthPlugin,
       generateContent: (overrides.generateContent ?? (async () => successResult)) as never,
-      getUserHistory: (async () => ({ items: [], pageInfo: {} })) as never,
+      getUserHistory: (overrides.getUserHistory ?? (async () => ({ items: [], pageInfo: {} }))) as never,
       getHistoryDetail: (overrides.getHistoryDetail ?? (async () => null)) as never,
     })
   );
@@ -75,6 +108,24 @@ function generateRequest() {
 }
 
 describe('generate controller', () => {
+  test('returns the history list for the authenticated user', async () => {
+    const response = await createApp({
+      getUserHistory: async () => historyListResult,
+    }).handle(new Request('http://localhost/generate/history'));
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(historyListResult);
+  });
+
+  test('returns a single history item by id', async () => {
+    const response = await createApp({
+      getHistoryDetail: async () => historyDetailResult,
+    }).handle(new Request('http://localhost/generate/history/clx000000000000000000000'));
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(historyDetailResult);
+  });
+
   test('maps a domain AppError to its documented status and code', async () => {
     const app = createApp({
       generateContent: async () => {
