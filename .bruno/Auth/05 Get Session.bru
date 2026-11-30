@@ -1,11 +1,11 @@
 meta {
-  name: Get Presign Image URL
+  name: Get Session
   type: http
-  seq: 3
+  seq: 5
 }
 
 get {
-  url: {{BASE_URL}}/image/get-presign-ur
+  url: {{BASE_URL}}/api/auth/get-session
   body: none
   auth: bearer
 }

@@ -1,0 +1,26 @@
+meta {
+  name: Sign Up Email
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{BASE_URL}}/api/auth/sign-up/email
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "email": "new.user@example.com",
+    "name": "New User",
+    "password": "StrongP@ssw0rd!",
+    "callbackURL": "http://localhost:3000/",
+    "rememberMe": true
+  }
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}
