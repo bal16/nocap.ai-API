@@ -47,6 +47,14 @@ describe('createApp', () => {
     expect(await response.json()).toEqual({ message: 'ok' });
   });
 
+  test('serves the root endpoint', async () => {
+    const app = createApp();
+    const response = await app.handle(new Request('http://localhost/'));
+
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe('NoCap.AI API is running!');
+  });
+
   test('rejects unauthenticated history requests', async () => {
     const app = createApp();
     const response = await app.handle(new Request('http://localhost/generate/history'));

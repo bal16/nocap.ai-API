@@ -7,6 +7,11 @@ import { buildCookieAttributes } from '../shared/cookie';
 
 const trustedOrigins = resolveCorsOrigin(env.NODE_ENV, env.TRUSTED_ORIGINS);
 
+export const hashPassword = (input: string) => Bun.password.hash(input);
+
+export const verifyPassword = ({ password, hash }: { password: string; hash: string }) =>
+  Bun.password.verify(password, hash);
+
 export const auth = betterAuth({
   database: prismaAdapter(prisma, {
     provider: 'postgresql',
@@ -27,9 +32,8 @@ export const auth = betterAuth({
     enabled: true,
     password: {
       // Bun.password.hash/verify return Promises; better-auth accepts async functions.
-      hash: (input: string) => Bun.password.hash(input),
-      verify: ({ password, hash }: { password: string; hash: string }) =>
-        Bun.password.verify(password, hash),
+      hash: hashPassword,
+      verify: verifyPassword,
     },
   },
 

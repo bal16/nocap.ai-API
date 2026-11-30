@@ -1,3 +1,5 @@
+import { GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
+import type { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { describe, expect, test } from 'bun:test';
 
 // upload.service imports config/s3, which validates the environment at import time.
@@ -23,8 +25,27 @@ for (const [key, value] of Object.entries(requiredEnv)) {
   if (!process.env[key]) process.env[key] = value;
 }
 
-const { REGION } = await import('../../config/s3');
-const { buildPutObjectInput, getAccessUrlForUser } = await import('./upload.service');
+const { BUCKET_NAME, REGION } = await import('../../config/s3');
+const {
+  buildPutObjectInput,
+  getAccessUrl,
+  getAccessUrlForUser,
+  getPreSignedUpload,
+  getUploadUrl,
+} = await import('./upload.service');
+
+type Signer = typeof getSignedUrl;
+type SignedCall = { command: unknown; options?: { expiresIn?: number } };
+
+const createSignerSpy = () => {
+  const calls: SignedCall[] = [];
+  const signer = (async (_client: unknown, command: unknown, options?: { expiresIn?: number }) => {
+    calls.push({ command, options });
+    return 'https://signed.example/file';
+  }) as unknown as Signer;
+
+  return { calls, signer };
+};
 
 describe('s3 configuration', () => {
   test('uses the required S3_REGION without a hardcoded fallback', async () => {
@@ -42,8 +63,8 @@ describe('getAccessUrlForUser', () => {
     expect(result).toEqual({
       accessUrl: expect.stringContaining('users/user_1/x.jpg'),
       fileKey: 'users/user_1/x.jpg',
-      bucket: 'test-bucket',
-      region: 'us-east-1',
+      bucket: BUCKET_NAME,
+      region: REGION,
     });
   });
 
@@ -66,7 +87,7 @@ describe('getAccessUrlForUser', () => {
 describe('buildPutObjectInput', () => {
   test('builds Bucket, Key and ContentType without ContentLength when fileSize is absent', () => {
     expect(buildPutObjectInput('users/user_1/x.jpg', 'image/jpeg')).toEqual({
-      Bucket: 'test-bucket',
+      Bucket: BUCKET_NAME,
       Key: 'users/user_1/x.jpg',
       ContentType: 'image/jpeg',
     });
@@ -74,10 +95,87 @@ describe('buildPutObjectInput', () => {
 
   test('adds ContentLength when fileSize is provided', () => {
     expect(buildPutObjectInput('users/user_1/x.png', 'image/png', 524_288)).toEqual({
-      Bucket: 'test-bucket',
+      Bucket: BUCKET_NAME,
       Key: 'users/user_1/x.png',
       ContentType: 'image/png',
       ContentLength: 524_288,
     });
+  });
+});
+
+describe('getUploadUrl', () => {
+  test('signs a PutObject command with the file metadata and a 300s expiry', async () => {
+    const { calls, signer } = createSignerSpy();
+
+    const url = await getUploadUrl('users/user_1/photo.jpg', 'image/jpeg', 524_288, signer);
+
+    expect(url).toBe('https://signed.example/file');
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.command).toBeInstanceOf(PutObjectCommand);
+    expect((calls[0]?.command as PutObjectCommand).input).toMatchObject({
+      Bucket: BUCKET_NAME,
+      Key: 'users/user_1/photo.jpg',
+      ContentType: 'image/jpeg',
+      ContentLength: 524_288,
+    });
+    expect(calls[0]?.options?.expiresIn).toBe(300);
+  });
+
+  test('does not set ContentLength when fileSize is omitted', async () => {
+    const { calls, signer } = createSignerSpy();
+
+    await getUploadUrl('users/user_1/photo.png', 'image/png', undefined, signer);
+
+    expect((calls[0]?.command as PutObjectCommand).input).toEqual({
+      Bucket: BUCKET_NAME,
+      Key: 'users/user_1/photo.png',
+      ContentType: 'image/png',
+    });
+    expect(calls[0]?.options?.expiresIn).toBe(300);
+  });
+});
+
+describe('getAccessUrl', () => {
+  test('signs a GetObject command with Bucket/Key and a 3600s expiry', async () => {
+    const { calls, signer } = createSignerSpy();
+
+    const url = await getAccessUrl('users/user_1/photo.jpg', signer);
+
+    expect(url).toBe('https://signed.example/file');
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.command).toBeInstanceOf(GetObjectCommand);
+    expect((calls[0]?.command as GetObjectCommand).input).toMatchObject({
+      Bucket: BUCKET_NAME,
+      Key: 'users/user_1/photo.jpg',
+    });
+    expect(calls[0]?.options?.expiresIn).toBe(3600);
+  });
+});
+
+describe('getPreSignedUpload', () => {
+  test('generates a user-scoped key and returns the configured bucket and region', async () => {
+    const result = await getPreSignedUpload('user_1', 'image/jpeg', 'photo.jpg', 1024);
+
+    expect(result.fileKey).toMatch(/^users\/user_1\/[\da-f-]+\.jpg$/);
+    expect(result.uploadUrl).toContain(result.fileKey);
+    expect(result).toMatchObject({ bucket: BUCKET_NAME, region: REGION });
+  });
+
+  test('falls back to the original file extension for unknown content types', async () => {
+    const result = await getPreSignedUpload('user_1', 'application/x-custom', 'notes.txt');
+
+    expect(result.fileKey).toMatch(/^users\/user_1\/[\da-f-]+\.txt$/);
+  });
+
+  test('falls back to bin when no extension can be derived', async () => {
+    const result = await getPreSignedUpload('user_1', 'application/x-custom');
+
+    expect(result.fileKey).toMatch(/^users\/user_1\/[\da-f-]+\.bin$/);
+  });
+
+  test('rejects a missing contentType', async () => {
+    const error = await getPreSignedUpload('user_1', '').catch((err: unknown) => err);
+
+    expect(error).toMatchObject({ message: 'contentType is required' });
   });
 });
