@@ -1,0 +1,30 @@
+diff --git a/dist/context/create-context.mjs b/dist/context/create-context.mjs
+index b01b31256802d5b4ae107458db627f7777005bcd..06b1298f2be945b5aaae9c825fc30326587e63f3 100644
+--- a/dist/context/create-context.mjs
++++ b/dist/context/create-context.mjs
+@@ -18,7 +18,8 @@ import { generateId } from "@better-auth/core/utils/id";
+ import { redactSecondaryStorageErrors, runtimeSchemaCheckFor, schemaCheckFor } from "@better-auth/core/db/internal";
+ import { socialProviders } from "@better-auth/core/social-providers";
+ import { findInvalidTrustedProxies } from "@better-auth/core/utils/ip";
+-import { createTelemetry } from "@better-auth/telemetry";
++// Patched: telemetry is disabled by default; no-op avoids an external package at runtime.
++const createTelemetry = async () => ({ publish: async () => {} });
+ import defu from "defu";
+ // src/context/create-context.ts
+ /**
+diff --git a/dist/index.mjs b/dist/index.mjs
+index d986d05118dcf3267253aaf55b426f89f43bf15a..27f920590cd6c8ca0f3fc8c965d26ee6cf4a2022 100644
+--- a/dist/index.mjs
++++ b/dist/index.mjs
+@@ -5,7 +5,10 @@ import { HIDE_METADATA } from "./utils/hide-metadata.mjs";
+ import { betterAuth } from "./auth/full.mjs";
+ import { APIError } from "./api/index.mjs";
+ import { getCurrentAdapter } from "@better-auth/core/context";
+-import { createTelemetry, getTelemetryAuthConfig } from "@better-auth/telemetry";
++// Patched: telemetry is disabled by default; keep the exports as local no-ops
++// so serverless bundles don't need @better-auth/telemetry at runtime.
++const createTelemetry = async () => ({ publish: async () => {} });
++const getTelemetryAuthConfig = () => ({});
+ export * from "@better-auth/core";
+ export * from "@better-auth/core/db";
+ export * from "@better-auth/core/env";

@@ -1,4 +1,15 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "bunVersion": "1.4.5"
+  "bunVersion": "1.4.x",
+  "functions": {
+    "api/**/*.ts": {
+      "includeFiles": "node_modules/@better-auth/**"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/api/index"
+    }
+  ]
 }
