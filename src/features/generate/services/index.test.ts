@@ -25,7 +25,6 @@ for (const [key, value] of Object.entries(requiredEnv)) {
 }
 
 const { aiService, chatAI, http } = await import('../../../config/fetcher');
-const { prisma } = await import('../../../config/db');
 const { callChatAI, generateContent } = await import('./index');
 
 const aiJson = JSON.stringify({
@@ -148,15 +147,10 @@ describe('generateContent', () => {
     const chatSpy = spyOn(chatAI, 'post').mockImplementation(() =>
       Promise.resolve(chatResponse(aiJson)) as never
     );
-    const contentSpy = spyOn(prisma.generatedContent, 'create').mockImplementation(() =>
-      Promise.resolve({ id: 'content_1' }) as never
-    );
-    const captionSpy = spyOn(prisma.caption, 'create').mockImplementation(() =>
-      Promise.resolve({ id: 'caption_1' }) as never
-    );
-
     try {
-      const result = await generateContent('user_1', makeBody('users/user_1/photo.png'));
+      const result = await generateContent('user_1', makeBody('users/user_1/photo.png'), {
+        save: async () => {},
+      });
       const payload = chatPayload(chatSpy.mock.calls);
 
       expect(result.imageUrl).toContain('photo.png');
@@ -166,8 +160,39 @@ describe('generateContent', () => {
       analysisSpy.mockRestore();
       httpSpy.mockRestore();
       chatSpy.mockRestore();
-      contentSpy.mockRestore();
-      captionSpy.mockRestore();
+    }
+  });
+
+  test('fails with PERSISTENCE_FAILED when saving the result fails', async () => {
+    const analysisSpy = spyOn(aiService, 'post').mockImplementation(((url: string) =>
+      Promise.resolve(
+        url === '/analyze'
+          ? { status: 200, data: { data: { isAppropriate: true, curation: {} } } }
+          : { status: 200, data: { data: { likes: 12 } } }
+      )) as never);
+    const httpSpy = spyOn(http, 'get').mockImplementation(() =>
+      Promise.resolve({ data: new Uint8Array([1]).buffer }) as never
+    );
+    const chatSpy = spyOn(chatAI, 'post').mockImplementation(() =>
+      Promise.resolve(chatResponse(aiJson)) as never
+    );
+
+    try {
+      const error = (await captureError(() =>
+        generateContent('user_1', makeBody('users/user_1/photo.png'), {
+          save: async () => {
+            throw new Error('db is down');
+          },
+        })
+      )) as AppError;
+
+      expect(error).toBeInstanceOf(AppError);
+      expect(error.status).toBe(500);
+      expect(error.code).toBe('PERSISTENCE_FAILED');
+    } finally {
+      analysisSpy.mockRestore();
+      httpSpy.mockRestore();
+      chatSpy.mockRestore();
     }
   });
 });

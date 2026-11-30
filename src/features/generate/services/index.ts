@@ -3,121 +3,26 @@ import type { GenerateRequest, GenerateResponse } from '../models/generate.model
 import type { ChatbotApiResponse } from '../models/chatbot.model';
 import { prisma } from '../../../config/db';
 import { chatAI } from '../../../config/fetcher';
-import { isAppError } from '../../../shared/errors';
+import { AppError, isAppError } from '../../../shared/errors';
 import { assertOwnedFileKey, mimeTypeFromFileKey } from '../../../shared/file-key';
 import { failAiEmpty, parseAiResponse, serviceLogger, sliceIfNeeded } from './utils';
+import { saveGeneration } from './history.repository';
 import { getDesignAnalysis, getEngagementPrediction, getImageAsBase64 } from './io';
 import { buildAnalysisContext, buildPrompt } from './prompts';
 import { getPreSignedAccess } from '../../upload/upload.service';
 
-/**
- * Persistence (normalized)
- */
-const saveHistory = async (userId: string, fileKey: string, result: GenerateResponse) => {
+const persistGenerated = async (
+  userId: string,
+  fileKey: string,
+  result: GenerateResponse,
+  save: typeof saveGeneration = saveGeneration
+) => {
   try {
-    // 1) Create GeneratedContent (fileKey-first)
-    const content = await prisma.generatedContent.create({
-      data: { userId, fileKey },
-      select: { id: true },
-    });
-
-    // 2) Caption + alternatives
-    if (result.caption?.text) {
-      const caption = await prisma.caption.create({
-        data: {
-          contentId: content.id,
-          text: result.caption.text,
-        },
-        select: { id: true },
-      });
-
-      const alternatives = result.caption.alternatives ?? [];
-      if (alternatives.length) {
-        await prisma.captionAlternative.createMany({
-          data: alternatives.map((text) => ({ captionId: caption.id, text })),
-        });
-      }
-    }
-
-    // 3) Curation + labels
-    if (result.curation) {
-      const curation = await prisma.curation.create({
-        data: {
-          contentId: content.id,
-          isAppropriate: result.curation.isAppropriate,
-          risk:
-            result.curation.risk === 'low' ||
-            result.curation.risk === 'medium' ||
-            result.curation.risk === 'high'
-              ? result.curation.risk
-              : 'low',
-          notes: result.curation.notes || null,
-        },
-        select: { id: true },
-      });
-
-      const labels = result.curation.labels ?? [];
-      if (labels.length) {
-        await prisma.curationLabel.createMany({
-          data: labels.map((label) => ({ curationId: curation.id, label })),
-        });
-      }
-    }
-
-    // 4) Engagement + drivers + suggestions
-    if (result.engagement) {
-      const engagement = await prisma.engagement.create({
-        data: {
-          contentId: content.id,
-          estimatedScore: result.engagement.estimatedScore ?? 0.5,
-          estimatedLikes: result.engagement.estimatedLikes ?? 0,
-        },
-        select: { id: true },
-      });
-
-      const drivers = result.engagement.drivers ?? [];
-      if (drivers.length) {
-        await prisma.engagementDriver.createMany({
-          data: drivers.map((text) => ({ engagementId: engagement.id, text })),
-        });
-      }
-
-      const suggestions = result.engagement.suggestions ?? [];
-      if (suggestions.length) {
-        await prisma.engagementSuggestion.createMany({
-          data: suggestions.map((text) => ({ engagementId: engagement.id, text })),
-        });
-      }
-    }
-
-    // 5) Songs
-    const songs = result.songs ?? [];
-    if (songs.length) {
-      await prisma.songRecommendation.createMany({
-        data: songs.map((s) => ({
-          contentId: content.id,
-          title: s.title,
-          artist: s.artist,
-          reason: s.reason || null,
-        })),
-      });
-    }
-
-    // 6) Topics
-    const topics = result.topics ?? [];
-    if (topics.length) {
-      await prisma.topicRecommendation.createMany({
-        data: topics.map((t) => ({
-          contentId: content.id,
-          topic: t.topic,
-          confidence: t.confidence ?? null,
-        })),
-      });
-    }
-
+    await save(prisma, userId, fileKey, result);
     serviceLogger.info('History saved to database successfully');
-  } catch (dbError) {
-    serviceLogger.error({ err: dbError }, 'Failed to save history to database');
+  } catch (err) {
+    serviceLogger.error({ err }, 'Failed to save history to database');
+    throw new AppError(500, 'PERSISTENCE_FAILED', 'Failed to save generation history');
   }
 };
 
@@ -154,9 +59,14 @@ export const callChatAI = async (promptText: string, base64Image: string, mimeTy
 /**
  * Public API
  */
+type GenerateContentDeps = {
+  save?: typeof saveGeneration;
+};
+
 export const generateContent = async (
   userId: string,
-  body: GenerateRequest
+  body: GenerateRequest,
+  deps: GenerateContentDeps = {}
 ): Promise<GenerateResponse> => {
   const startedAt = Date.now();
   serviceLogger.info({ userId }, 'Starting content generation');
@@ -205,8 +115,7 @@ export const generateContent = async (
       meta: { language: body.language || 'id', generatedAt: new Date().toISOString() },
     };
 
-    // Persist minimal history with fileKey
-    saveHistory(userId, body.fileKey, finalResult).catch(() => {});
+    await persistGenerated(userId, body.fileKey, finalResult, deps.save);
 
     serviceLogger.info(
       { userId, durationMs: Date.now() - startedAt },
@@ -265,8 +174,7 @@ export const generateContent = async (
     meta: { language, generatedAt: new Date().toISOString() },
   };
 
-  // Persist into normalized tables with fileKey
-  saveHistory(userId, body.fileKey, finalResult).catch(() => {});
+  await persistGenerated(userId, body.fileKey, finalResult, deps.save);
 
   serviceLogger.info(
     { userId, durationMs: Date.now() - startedAt },
