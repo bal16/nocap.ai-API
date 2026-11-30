@@ -23,7 +23,7 @@ for (const [key, value] of Object.entries(requiredEnv)) {
   if (!process.env[key]) process.env[key] = value;
 }
 
-const { REGION } = await import('../../config/s3');
+const { BUCKET_NAME, REGION } = await import('../../config/s3');
 const { buildPutObjectInput, getAccessUrlForUser } = await import('./upload.service');
 
 describe('s3 configuration', () => {
@@ -42,8 +42,8 @@ describe('getAccessUrlForUser', () => {
     expect(result).toEqual({
       accessUrl: expect.stringContaining('users/user_1/x.jpg'),
       fileKey: 'users/user_1/x.jpg',
-      bucket: 'test-bucket',
-      region: 'us-east-1',
+      bucket: BUCKET_NAME,
+      region: REGION,
     });
   });
 
@@ -66,7 +66,7 @@ describe('getAccessUrlForUser', () => {
 describe('buildPutObjectInput', () => {
   test('builds Bucket, Key and ContentType without ContentLength when fileSize is absent', () => {
     expect(buildPutObjectInput('users/user_1/x.jpg', 'image/jpeg')).toEqual({
-      Bucket: 'test-bucket',
+      Bucket: BUCKET_NAME,
       Key: 'users/user_1/x.jpg',
       ContentType: 'image/jpeg',
     });
@@ -74,7 +74,7 @@ describe('buildPutObjectInput', () => {
 
   test('adds ContentLength when fileSize is provided', () => {
     expect(buildPutObjectInput('users/user_1/x.png', 'image/png', 524_288)).toEqual({
-      Bucket: 'test-bucket',
+      Bucket: BUCKET_NAME,
       Key: 'users/user_1/x.png',
       ContentType: 'image/png',
       ContentLength: 524_288,
