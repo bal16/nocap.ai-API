@@ -1,9 +1,6 @@
 import * as z from 'zod';
-import {
-  GenerateRequestSchema,
-  GenerateResponseSchema,
-  ErrorResponseSchema,
-} from './models/generate.model';
+import { GenerateRequestSchema, GenerateResponseSchema } from './models/generate.model';
+import { ErrorResponseSchema } from '../../shared/errors';
 import {
   HistoryDetailResponseSchema,
   HistoryListResponseSchema,
@@ -24,7 +21,6 @@ export const analyzeContentSchema = {
         'application/json': {
           example: {
             fileKey: 'users/123/posts/foto-unik.jpg',
-            accessUrl: 'https://my-bucket.s3.aws.com/users/123/posts/foto-unik.jpg?Signature=...',
             tasks: ['curation', 'caption', 'songs', 'topics', 'engagement'],
             language: 'en',
             context: { userId: 'usr_123', postIntent: 'travel vlog' },
@@ -76,6 +72,7 @@ export const analyzeContentSchema = {
         content: {
           'application/json': {
             example: {
+              status: 400,
               message: 'Image URL not accessible',
               code: 'IMAGE_FETCH_FAILED',
               hint: 'Ensure the image is publicly accessible or provide a valid signed URL.',
@@ -107,7 +104,22 @@ export const getHistorySchema = {
     responses: {
       200: {
         description: 'History List',
-        content: { 'application/json': { example: HistoryListResponseSchema } },
+        content: {
+          'application/json': {
+            example: {
+              items: [
+                {
+                  id: 'clx000000000000000000000',
+                  fileKey: 'users/123/foto-unik.jpg',
+                  imageUrl: 'https://my-bucket.s3.aws.com/users/123/foto-unik.jpg?Signature=...',
+                  engagement: { estimatedScore: 0.78 },
+                  createdAt: '2026-01-01T00:00:00.000Z',
+                },
+              ],
+              pageInfo: { limit: 20, nextCursor: null, hasNextPage: false },
+            },
+          },
+        },
       },
       401: { description: 'Unauthorized' },
     },
@@ -121,7 +133,6 @@ export const getHistorySchema = {
 };
 
 export const getHistoryDetailSchema = {
-  // auth: true,
   detail: {
     summary: 'Get History Detail',
     description: 'Fetch a single generated item by ID.',
@@ -131,7 +142,28 @@ export const getHistoryDetailSchema = {
     responses: {
       200: {
         description: 'Detail Item',
-        example: { 'application/json': { example: HistoryDetailResponseSchema } },
+        content: {
+          'application/json': {
+            example: {
+              item: {
+                id: 'clx000000000000000000000',
+                fileKey: 'users/123/foto-unik.jpg',
+                imageUrl: 'https://my-bucket.s3.aws.com/users/123/foto-unik.jpg?Signature=...',
+                curation: { isAppropriate: true, risk: 'low', notes: '', labels: [] },
+                caption: { text: 'Sunset hues over the quiet coastline.', alternatives: [] },
+                songs: [],
+                topics: [],
+                engagement: {
+                  estimatedScore: 0.78,
+                  estimatedLikes: 10,
+                  drivers: [],
+                  suggestions: [],
+                },
+                meta: { language: 'id', generatedAt: '2026-01-01T00:00:00.000Z' },
+              },
+            },
+          },
+        },
       },
       403: { description: 'Forbidden' },
       404: { description: 'Not Found' },
