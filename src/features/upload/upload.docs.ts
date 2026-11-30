@@ -12,7 +12,7 @@ export const generatePresignUrlSchema = {
   detail: {
     summary: 'Generate pre-signed upload URL',
     description:
-      'Returns a pre-signed URL to upload an image along with fileKey. Access URLs are generated separately on read.',
+      'Returns a pre-signed URL to upload an image along with fileKey. Access URLs are generated separately on read. The 5MB limit is enforced when fileSize is supplied.',
     operationId: 'generateImagePresignUrl',
     tags: ['Upload'],
     security: [{ bearerAuth: [] }],
@@ -23,6 +23,7 @@ export const generatePresignUrlSchema = {
           example: {
             fileName: 'foto-unik.jpg',
             contentType: 'image/jpeg',
+            fileSize: 524288,
           },
         },
       },

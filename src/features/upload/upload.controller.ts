@@ -35,12 +35,13 @@ export const createUploadController = ({
     .post(
       '/get-presign-url',
       async ({ body, user }) => {
-        const { fileName, contentType } = body;
+        const { fileName, contentType, fileSize } = body;
 
         const { uploadUrl, fileKey, bucket, region } = await presignUpload(
           user.id,
           contentType,
-          fileName
+          fileName,
+          fileSize
         );
 
         return {
