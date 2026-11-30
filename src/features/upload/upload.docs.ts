@@ -1,4 +1,6 @@
-import * as z from 'zod';
+import { EXPIRATION_TIME_ACCESS } from '../../config/s3';
+import { ErrorResponseSchema } from '../../shared/errors';
+
 import {
   UploadRequestSchema,
   UploadResponseSchema,
@@ -48,7 +50,7 @@ export const generatePresignUrlSchema = {
   body: UploadRequestSchema,
   response: {
     200: UploadResponseSchema,
-    401: z.object({ message: z.string() }),
+    401: ErrorResponseSchema,
   },
 };
 
@@ -80,7 +82,7 @@ export const generateAccessUrlSchema = {
               fileKey: 'users/123/550e8400-e29b-41d4-a716-446655440000.jpg',
               bucket: 'my-bucket',
               region: 'us-east-1',
-              expiresIn: 300,
+              expiresIn: EXPIRATION_TIME_ACCESS,
             },
           },
         },
@@ -91,6 +93,6 @@ export const generateAccessUrlSchema = {
   body: AccessUrlRequestSchema,
   response: {
     200: AccessUrlResponseSchema,
-    401: z.object({ message: z.string() }),
+    401: ErrorResponseSchema,
   },
 };

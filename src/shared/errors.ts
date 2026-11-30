@@ -1,3 +1,12 @@
+import * as z from 'zod';
+
+export const ErrorResponseSchema = z.object({
+  status: z.number(),
+  message: z.string(),
+  code: z.string(),
+  hint: z.string().optional(),
+});
+
 export type ErrorCode =
   | 'AUTH_REQUIRED'
   | 'FORBIDDEN'

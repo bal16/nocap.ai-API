@@ -7,7 +7,11 @@ export const betterAuthPlugin = new Elysia({ name: 'better-auth' }).mount(auth.h
       const session = await auth.api.getSession({ headers });
 
       if (!session) {
-        return status(401, { message: 'Unauthorized' });
+        return status(401, {
+          status: 401,
+          message: 'Unauthorized',
+          code: 'AUTH_REQUIRED',
+        });
       }
 
       return {
