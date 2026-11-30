@@ -1,48 +1,50 @@
 import * as z from 'zod';
 
-const EnvSchema = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  PORT: z
-    .string()
-    .default('3000')
-    .refine((v) => /^\d+$/.test(v.trim()), 'PORT must be an integer')
-    .transform((v) => Number.parseInt(v, 10))
-    .refine((n) => n >= 1 && n <= 65_535, 'PORT must be between 1 and 65535'),
-  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']),
-  DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
+const EnvSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    PORT: z
+      .string()
+      .default('3000')
+      .refine((v) => /^\d+$/.test(v.trim()), 'PORT must be an integer')
+      .transform((v) => Number.parseInt(v, 10))
+      .refine((n) => n >= 1 && n <= 65_535, 'PORT must be between 1 and 65535'),
+    LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']),
+    DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
 
-  // CORS: comma-separated list of trusted origins
-  TRUSTED_ORIGINS: z.string().optional(),
+    // CORS: comma-separated list of trusted origins
+    TRUSTED_ORIGINS: z.string().optional(),
 
-  // Auth-related configuration
-  BETTER_AUTH_SECRET: z.string().min(1, 'BETTER_AUTH_SECRET is required').optional(),
-  BETTER_AUTH_URL: z.string().min(1, 'BETTER_AUTH_URL is required').optional(),
-  GEMINI_API_URL: z.string().min(1, 'GEMINI_API_URL is required'),
-  GEMINI_API_KEY: z.string().min(1, 'GEMINI_API_KEY is required'),
-  ANALYSIS_API_URL: z.string().min(1, 'ANALYSIS_API_URL is required'),
-  ANALYSIS_API_KEY: z.string().min(1, 'ANALYSIS_API_KEY is required'),
-  GOOGLE_CLIENT_ID: z.string().min(1, 'GOOGLE_CLIENT_ID is required'),
-  GOOGLE_CLIENT_SECRET: z.string().min(1, 'GOOGLE_CLIENT_SECRET is required'),
+    // Auth-related configuration
+    BETTER_AUTH_SECRET: z.string().min(1, 'BETTER_AUTH_SECRET is required').optional(),
+    BETTER_AUTH_URL: z.string().min(1, 'BETTER_AUTH_URL is required').optional(),
+    GEMINI_API_URL: z.string().min(1, 'GEMINI_API_URL is required'),
+    GEMINI_API_KEY: z.string().min(1, 'GEMINI_API_KEY is required'),
+    ANALYSIS_API_URL: z.string().min(1, 'ANALYSIS_API_URL is required'),
+    ANALYSIS_API_KEY: z.string().min(1, 'ANALYSIS_API_KEY is required'),
+    GOOGLE_CLIENT_ID: z.string().min(1, 'GOOGLE_CLIENT_ID is required'),
+    GOOGLE_CLIENT_SECRET: z.string().min(1, 'GOOGLE_CLIENT_SECRET is required'),
 
-  // S3 configuration
-  S3_REGION: z.string().min(1, 'S3_REGION is required'),
-  S3_ENDPOINT: z.string().min(1, 'S3_ENDPOINT is required'),
-  S3_BUCKET_NAME: z.string().min(1, 'S3_BUCKET_NAME is required'),
-  S3_ACCESS_KEY_ID: z.string().min(1, 'S3_ACCESS_KEY_ID is required'),
-  S3_SECRET_ACCESS_KEY: z.string().min(1, 'S3_SECRET_ACCESS_KEY is required'),
-}).superRefine((data, ctx) => {
-  if (data.NODE_ENV !== 'production') return;
+    // S3 configuration
+    S3_REGION: z.string().min(1, 'S3_REGION is required'),
+    S3_ENDPOINT: z.string().min(1, 'S3_ENDPOINT is required'),
+    S3_BUCKET_NAME: z.string().min(1, 'S3_BUCKET_NAME is required'),
+    S3_ACCESS_KEY_ID: z.string().min(1, 'S3_ACCESS_KEY_ID is required'),
+    S3_SECRET_ACCESS_KEY: z.string().min(1, 'S3_SECRET_ACCESS_KEY is required'),
+  })
+  .superRefine((data, ctx) => {
+    if (data.NODE_ENV !== 'production') return;
 
-  for (const key of ['BETTER_AUTH_SECRET', 'BETTER_AUTH_URL'] as const) {
-    if (!data[key]) {
-      ctx.addIssue({
-        code: 'custom',
-        path: [key],
-        message: `${key} is required in production`,
-      });
+    for (const key of ['BETTER_AUTH_SECRET', 'BETTER_AUTH_URL'] as const) {
+      if (!data[key]) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [key],
+          message: `${key} is required in production`,
+        });
+      }
     }
-  }
-});
+  });
 
 export type Env = z.infer<typeof EnvSchema>;
 

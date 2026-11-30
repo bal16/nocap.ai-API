@@ -37,11 +37,9 @@ const originalGetSession = auth.api.getSession;
 // returns 200/null when unauthenticated, so expose the documented contract path
 // on a protected test-local route to exercise that seam without touching a DB.
 const createAuthApi = () => {
-  const app = createApp().get(
-    '/auth/get-session',
-    ({ user, session }) => ({ user, session }),
-    { auth: true }
-  );
+  const app = createApp().get('/auth/get-session', ({ user, session }) => ({ user, session }), {
+    auth: true,
+  });
 
   return treaty(app);
 };

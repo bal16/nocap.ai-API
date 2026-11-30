@@ -1,10 +1,6 @@
 import { Elysia } from 'elysia';
 
-import {
-  DEFAULT_MAX_SIZE,
-  EXPIRATION_TIME_ACCESS,
-  EXPIRATION_TIME_UPLOAD,
-} from '../../config/s3';
+import { DEFAULT_MAX_SIZE, EXPIRATION_TIME_ACCESS, EXPIRATION_TIME_UPLOAD } from '../../config/s3';
 
 import { loggerPlugins } from '../../plugins/logger';
 import { betterAuthPlugin } from '../../plugins/better-auth';
@@ -12,11 +8,7 @@ import { openApiPlugins } from '../../plugins/open-api';
 
 import { assertOwnedFileKey } from '../../shared/file-key';
 
-import {
-  getAccessUrlForUser,
-  getPreSignedUpload,
-  type getPreSignedAccess,
-} from './upload.service';
+import { getAccessUrlForUser, getPreSignedUpload, type getPreSignedAccess } from './upload.service';
 import { generatePresignUrlSchema, generateAccessUrlSchema } from './upload.docs';
 
 type UploadControllerDeps = {

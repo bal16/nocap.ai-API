@@ -34,9 +34,7 @@ describe('betterAuthPlugin', () => {
     api.getSession = async () => null;
 
     try {
-      const app = new Elysia()
-        .use(betterAuthPlugin)
-        .get('/protected', () => 'ok', { auth: true });
+      const app = new Elysia().use(betterAuthPlugin).get('/protected', () => 'ok', { auth: true });
 
       const response = await app.handle(new Request('http://localhost/protected'));
 

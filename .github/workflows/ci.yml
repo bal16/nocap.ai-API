@@ -47,6 +47,9 @@ jobs:
       - name: Lint
         run: bun run lint
 
+      - name: Format check
+        run: bun run format:check
+
       - name: Sync test database schema
         run: bunx prisma db push
         env:

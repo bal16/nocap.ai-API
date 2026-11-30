@@ -26,13 +26,8 @@ for (const [key, value] of Object.entries(requiredEnv)) {
 }
 
 const { BUCKET_NAME, REGION } = await import('../../config/s3');
-const {
-  buildPutObjectInput,
-  getAccessUrl,
-  getAccessUrlForUser,
-  getPreSignedUpload,
-  getUploadUrl,
-} = await import('./upload.service');
+const { buildPutObjectInput, getAccessUrl, getAccessUrlForUser, getPreSignedUpload, getUploadUrl } =
+  await import('./upload.service');
 
 type Signer = typeof getSignedUrl;
 type SignedCall = { command: unknown; options?: { expiresIn?: number } };

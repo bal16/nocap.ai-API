@@ -43,7 +43,9 @@ function chatResponse(text: string) {
 }
 
 function chatPayload(mockCalls: unknown[][]): {
-  contents: { parts: Array<{ text?: string; inline_data?: { mime_type: string; data: string } }> }[];
+  contents: {
+    parts: Array<{ text?: string; inline_data?: { mime_type: string; data: string } }>;
+  }[];
 } {
   return mockCalls[0]?.[1] as ReturnType<typeof chatPayload>;
 }
@@ -109,8 +111,8 @@ function stubDeps({
 
 describe('callChatAI', () => {
   test('sends the mime type passed by the caller in inline_data', async () => {
-    const postSpy = spyOn(chatAI, 'post').mockImplementation(() =>
-      Promise.resolve(chatResponse(aiJson)) as never
+    const postSpy = spyOn(chatAI, 'post').mockImplementation(
+      () => Promise.resolve(chatResponse(aiJson)) as never
     );
 
     try {
@@ -127,8 +129,8 @@ describe('callChatAI', () => {
   });
 
   test('throws a 502 AI_EMPTY_RESPONSE AppError when the model returns no text', async () => {
-    const postSpy = spyOn(chatAI, 'post').mockImplementation(() =>
-      Promise.resolve(chatResponse('')) as never
+    const postSpy = spyOn(chatAI, 'post').mockImplementation(
+      () => Promise.resolve(chatResponse('')) as never
     );
 
     try {
@@ -145,8 +147,8 @@ describe('callChatAI', () => {
   });
 
   test('throws a 502 AI_INVALID_RESPONSE AppError for malformed AI output', async () => {
-    const postSpy = spyOn(chatAI, 'post').mockImplementation(() =>
-      Promise.resolve(chatResponse('not json')) as never
+    const postSpy = spyOn(chatAI, 'post').mockImplementation(
+      () => Promise.resolve(chatResponse('not json')) as never
     );
 
     try {
@@ -181,11 +183,11 @@ describe('generateContent', () => {
           ? { status: 200, data: { data: { isAppropriate: true, curation: {} } } }
           : { status: 200, data: { data: { likes: 12 } } }
       )) as never);
-    const httpSpy = spyOn(http, 'get').mockImplementation(() =>
-      Promise.resolve({ data: new Uint8Array([1]).buffer }) as never
+    const httpSpy = spyOn(http, 'get').mockImplementation(
+      () => Promise.resolve({ data: new Uint8Array([1]).buffer }) as never
     );
-    const chatSpy = spyOn(chatAI, 'post').mockImplementation(() =>
-      Promise.resolve(chatResponse(aiJson)) as never
+    const chatSpy = spyOn(chatAI, 'post').mockImplementation(
+      () => Promise.resolve(chatResponse(aiJson)) as never
     );
     try {
       const result = await generateContent('user_1', makeBody('users/user_1/photo.png'), {
@@ -210,11 +212,11 @@ describe('generateContent', () => {
           ? { status: 200, data: { data: { isAppropriate: true, curation: {} } } }
           : { status: 200, data: { data: { likes: 12 } } }
       )) as never);
-    const httpSpy = spyOn(http, 'get').mockImplementation(() =>
-      Promise.resolve({ data: new Uint8Array([1]).buffer }) as never
+    const httpSpy = spyOn(http, 'get').mockImplementation(
+      () => Promise.resolve({ data: new Uint8Array([1]).buffer }) as never
     );
-    const chatSpy = spyOn(chatAI, 'post').mockImplementation(() =>
-      Promise.resolve(chatResponse(aiJson)) as never
+    const chatSpy = spyOn(chatAI, 'post').mockImplementation(
+      () => Promise.resolve(chatResponse(aiJson)) as never
     );
 
     try {
@@ -503,13 +505,22 @@ describe('history queries', () => {
     const presigned: string[] = [];
     const presignSpy = async (fileKey: string) => {
       presigned.push(fileKey);
-      return { accessUrl: `https://example.com/${fileKey}`, fileKey, bucket: 'bucket', region: 'region' };
+      return {
+        accessUrl: `https://example.com/${fileKey}`,
+        fileKey,
+        bucket: 'bucket',
+        region: 'region',
+      };
     };
 
-    const result = await getUserHistory('user_1', { limit: '2' }, {
-      db: db as never,
-      presign: presignSpy,
-    });
+    const result = await getUserHistory(
+      'user_1',
+      { limit: '2' },
+      {
+        db: db as never,
+        presign: presignSpy,
+      }
+    );
 
     expect(findManyArgs).toMatchObject({ where: { userId: 'user_1' }, take: 3 });
     expect(result.items.map((item) => item.id)).toEqual(['a', 'b']);
@@ -567,7 +578,12 @@ describe('history queries', () => {
     const presigned: string[] = [];
     const presignSpy = async (fileKey: string) => {
       presigned.push(fileKey);
-      return { accessUrl: `https://example.com/${fileKey}`, fileKey, bucket: 'bucket', region: 'region' };
+      return {
+        accessUrl: `https://example.com/${fileKey}`,
+        fileKey,
+        bucket: 'bucket',
+        region: 'region',
+      };
     };
 
     const result = await getHistoryDetail('user_1', 'clx123', {

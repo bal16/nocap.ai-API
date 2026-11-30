@@ -96,7 +96,13 @@ function createFakeDb(fail = false) {
     },
   };
 
-  return { db, calls, get transactionCalls() { return transactionCalls; } };
+  return {
+    db,
+    calls,
+    get transactionCalls() {
+      return transactionCalls;
+    },
+  };
 }
 
 describe('saveGeneration', () => {
