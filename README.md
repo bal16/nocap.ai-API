@@ -36,13 +36,13 @@ cp .env.example .env
 ### Development
 
 ```bash
-docker compose up -d      # infra only: Postgres + SeaweedFS; creates the dev bucket
+docker compose up -d      # infra only: Postgres + Silo (MinIO API); creates the dev bucket
 bun run dev               # API runs on the host against the compose services
 # open http://localhost:3000
 # OpenAPI docs at http://localhost:3000/docs
 ```
 
-Compose is env-driven (`POSTGRES_*`, `S3_*`) with healthchecks and named volumes. Credentials in `development/s3.json` and the matching `S3_*` values in `.env.example` are throwaway local defaults. Never reuse them outside local development.
+Compose is env-driven (`POSTGRES_*`, `MINIO_ROOT_*`, `S3_*`) with healthchecks and named volumes. The `Silo` image is the same pinned release used in the Déclic stack. Credentials in `.env.example` are throwaway local defaults. Never reuse them outside local development.
 
 ### Database (Prisma)
 
