@@ -37,13 +37,18 @@ export const OpenAPI = {
       const reference: typeof paths = Object.create(null);
 
       for (const path of Object.keys(paths)) {
+        const definition = paths[path];
+        if (!definition) continue;
+
         const key = prefix + path;
-        reference[key] = paths[path];
+        reference[key] = definition;
 
-        for (const method of Object.keys(paths[path])) {
-          const operation = (reference[key] as Record<string, { tags: string[] }>)[method];
+        for (const method of Object.keys(definition)) {
+          const operation = (reference[key] as Record<string, { tags: string[] } | undefined>)[
+            method
+          ];
 
-          operation.tags = ['Better Auth'];
+          if (operation) operation.tags = ['Better Auth'];
         }
       }
 
