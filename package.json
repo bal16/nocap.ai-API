@@ -21,7 +21,6 @@
   "dependencies": {
     "@aws-sdk/client-s3": "3.1181.0",
     "@aws-sdk/s3-request-presigner": "3.1181.0",
-    "@better-auth/telemetry": "1.7.29",
     "@bogeychan/elysia-logger": "^0.1.10",
     "@elysiajs/cors": "1.4.3",
     "@elysiajs/openapi": "1.4.17",
@@ -67,5 +66,8 @@
   "engines": {
     "bun": ">=1.4.5"
   },
-  "packageManager": "bun@1.4.5"
+  "packageManager": "bun@1.4.5",
+  "patchedDependencies": {
+    "better-auth@1.7.29": "patches/better-auth@1.7.29.patch"
+  }
 }
