@@ -9,13 +9,17 @@ import {
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { assertOwnedFileKey } from '../../shared/file-key';
 
-export const getAccessUrl = async (fileKey: string) => {
+// Optional injection seam: callers and tests can replace the AWS signer without
+// changing any of the existing call signatures.
+type Signer = typeof getSignedUrl;
+
+export const getAccessUrl = async (fileKey: string, sign: Signer = getSignedUrl) => {
   const getCommand = new GetObjectCommand({
     Bucket: BUCKET_NAME,
     Key: fileKey,
   });
 
-  return await getSignedUrl(s3, getCommand, {
+  return await sign(s3, getCommand, {
     expiresIn: EXPIRATION_TIME_ACCESS,
   });
 };
@@ -27,10 +31,15 @@ export const buildPutObjectInput = (fileKey: string, contentType: string, fileSi
   ...(fileSize ? { ContentLength: fileSize } : {}),
 });
 
-export const getUploadUrl = async (fileKey: string, contentType: string, fileSize?: number) => {
+export const getUploadUrl = async (
+  fileKey: string,
+  contentType: string,
+  fileSize?: number,
+  sign: Signer = getSignedUrl
+) => {
   const putCommand = new PutObjectCommand(buildPutObjectInput(fileKey, contentType, fileSize));
 
-  return await getSignedUrl(s3, putCommand, {
+  return await sign(s3, putCommand, {
     expiresIn: EXPIRATION_TIME_UPLOAD,
   });
 };
