@@ -35,3 +35,12 @@ export const MetaSchema = z.object({
   language: z.string(),
   generatedAt: z.string(),
 });
+
+// AI responses are partial: the model may omit fields or whole sections.
+export const AiResponseSchema = z.object({
+  curation: CurationSchema.partial().optional(),
+  caption: CaptionSchema.partial().optional(),
+  songs: z.array(SongSchema).optional(),
+  topics: z.array(TopicSchema).optional(),
+  engagement: EngagementSchema.partial().optional(),
+});

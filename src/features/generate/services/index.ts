@@ -3,7 +3,9 @@ import type { GenerateRequest, GenerateResponse } from '../models/generate.model
 import type { ChatbotApiResponse } from '../models/chatbot.model';
 import { prisma } from '../../../config/db';
 import { chatAI } from '../../../config/fetcher';
-import { cleanFencedJson, KnownErrors, safeJsonParse, serviceLogger, sliceIfNeeded } from './utils';
+import { isAppError } from '../../../shared/errors';
+import { assertOwnedFileKey, mimeTypeFromFileKey } from '../../../shared/file-key';
+import { failAiEmpty, parseAiResponse, serviceLogger, sliceIfNeeded } from './utils';
 import { getDesignAnalysis, getEngagementPrediction, getImageAsBase64 } from './io';
 import { buildAnalysisContext, buildPrompt } from './prompts';
 import { getPreSignedAccess } from '../../upload/upload.service';
@@ -119,7 +121,7 @@ const saveHistory = async (userId: string, fileKey: string, result: GenerateResp
   }
 };
 
-export const callChatAI = async (promptText: string, base64Image: string) => {
+export const callChatAI = async (promptText: string, base64Image: string, mimeType: string) => {
   const payload = {
     contents: [
       {
@@ -127,7 +129,7 @@ export const callChatAI = async (promptText: string, base64Image: string) => {
           { text: promptText },
           {
             inline_data: {
-              mime_type: 'image/jpeg',
+              mime_type: mimeType,
               data: base64Image,
             },
           },
@@ -144,10 +146,9 @@ export const callChatAI = async (promptText: string, base64Image: string) => {
   const rawText =
     candidate?.content?.parts?.find((p) => typeof p.text === 'string')?.text ?? undefined;
   if (!rawText) {
-    throw new Error(KnownErrors.AI_EMPTY_RESPONSE);
+    throw failAiEmpty();
   }
-  const cleaned = cleanFencedJson(rawText);
-  return safeJsonParse<Partial<GenerateResponse>>(cleaned);
+  return parseAiResponse(rawText);
 };
 
 /**
@@ -161,19 +162,18 @@ export const generateContent = async (
   serviceLogger.info({ userId }, 'Starting content generation');
 
   const maxSongs = body.limits?.maxSongs ?? 5;
-  const maxTopics = body.limits?.maxTopics ?? 5;
+  const maxTopics = body.limits?.maxTopics ?? 8;
 
   // Require fileKey
   if (!body.fileKey) {
     throw new Error('fileKey is required');
   }
+  assertOwnedFileKey(userId, body.fileKey);
 
   const sourceUrl = await getPreSignedAccess(body.fileKey).then((res) => res.accessUrl);
 
-  const designData = await getDesignAnalysis(sourceUrl).catch((err) => {
-    if (err instanceof Error && err.message === KnownErrors.ANALYSIS_UNAVAILABLE) {
-      throw err;
-    }
+  const designData = await getDesignAnalysis(sourceUrl).catch((err: unknown) => {
+    if (isAppError(err)) throw err;
     return null;
   });
 
@@ -184,9 +184,7 @@ export const generateContent = async (
     caption_len: body.caption_len,
     hastag_count: body.hastag_count,
   }).catch((err: unknown) => {
-    if (err instanceof Error && err.message === KnownErrors.ANALYSIS_UNAVAILABLE) {
-      throw err;
-    }
+    if (isAppError(err)) throw err;
     return null;
   });
   if (!designData) {
@@ -233,8 +231,9 @@ export const generateContent = async (
 
   let aiData: Partial<GenerateResponse>;
   try {
-    aiData = await callChatAI(promptText, base64Image);
+    aiData = await callChatAI(promptText, base64Image, mimeTypeFromFileKey(body.fileKey));
   } catch (error) {
+    if (isAppError(error)) throw error;
     if (axios.isAxiosError(error)) {
       const ax = error as AxiosError;
       serviceLogger.error(
@@ -242,7 +241,6 @@ export const generateContent = async (
         'Chatbot API Error'
       );
     }
-    if (error instanceof Error && error.message === KnownErrors.AI_EMPTY_RESPONSE) throw error;
     serviceLogger.error({ err: error }, 'Internal Error while calling Chat AI');
     throw error;
   }
