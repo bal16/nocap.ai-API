@@ -16,7 +16,7 @@ Backend API for a Marketing Sosmed App: auth, image uploads, AI-assisted content
 
 - Bun installed:
   curl -fsSL <https://bun.sh/install> | bash
-- Postgres running and accessible (you can also use [docker-compose](docker-compose.yaml))
+- Postgres and S3-compatible storage running (see [development/docker-compose.yml](development/docker-compose.yml))
 
 ### Install
 
@@ -36,13 +36,15 @@ cp .env.example .env
 ### Development
 
 ```bash
-docker-compose up -d
-# podman-compose up -d
+docker compose -f development/docker-compose.yml up -d
+# podman-compose -f development/docker-compose.yml up -d
 
 bun run dev
 # open http://localhost:3000
-# OpenAPI docs at http://localhost:3000/docs (depending on plugin path)
+# OpenAPI docs at http://localhost:3000/docs
 ```
+
+Credentials in `development/s3.json` and the matching `S3_*` values in `.env.example` are throwaway local defaults. Never reuse them outside local development.
 
 ### Database (Prisma)
 
@@ -78,7 +80,8 @@ We use feature based architecture
 │   ├── features
 │   │   ├── generate
 │   │   └── upload
-│   ├── app.ts
+│   ├── app.ts        # Elysia app factory (no listener)
+│   ├── server.ts     # process bootstrap: listen(env.PORT)
 │   ├── plugins
 │   └── shared
 ├── ...
@@ -111,21 +114,26 @@ See contract.md for endpoint shapes and example payloads/responses.
 ## Scripts
 
 ```bash
-# start dev
+# start dev (watch)
 bun run dev
 
-# typecheck
-bun run typecheck
+# start production
+bun run start
 
-# lint (if configured)
+# generate Prisma client / typecheck / lint
+bun run build
+bun run typecheck
 bun run lint
 
-# tests (if configured)
+# unit tests (no database or S3 required)
 bun test
 ```
 
+CI runs install, Prisma generate, typecheck, lint and tests on every push/PR.
+
 ## Deployment Notes
 
-- Set production environment variables (JWT secrets, DB URL, object storage keys).
-- Configure CORS, TLS/HTTPS, and reverse proxy (e.g., Nginx).
+- In production, `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, and `TRUSTED_ORIGINS` are required; cross-origin requests are denied when `TRUSTED_ORIGINS` is empty.
+- Protect object storage keys: generation and access URLs are scoped to the authenticated user.
+- Configure TLS/HTTPS and reverse proxy (e.g., Nginx).
 - Enable health endpoints and monitoring.
