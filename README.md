@@ -16,7 +16,7 @@ Backend API for a Marketing Sosmed App: auth, image uploads, AI-assisted content
 
 - Bun installed:
   curl -fsSL <https://bun.sh/install> | bash
-- Postgres and S3-compatible storage running (see [development/docker-compose.yml](development/docker-compose.yml))
+- Postgres and S3-compatible storage running (see root [docker-compose.yml](docker-compose.yml))
 
 ### Install
 
@@ -36,15 +36,13 @@ cp .env.example .env
 ### Development
 
 ```bash
-docker compose -f development/docker-compose.yml up -d
-# podman-compose -f development/docker-compose.yml up -d
-
-bun run dev
+docker compose up -d      # infra only: Postgres + SeaweedFS; creates the dev bucket
+bun run dev               # API runs on the host against the compose services
 # open http://localhost:3000
 # OpenAPI docs at http://localhost:3000/docs
 ```
 
-Credentials in `development/s3.json` and the matching `S3_*` values in `.env.example` are throwaway local defaults. Never reuse them outside local development.
+Compose is env-driven (`POSTGRES_*`, `S3_*`) with healthchecks and named volumes. Credentials in `development/s3.json` and the matching `S3_*` values in `.env.example` are throwaway local defaults. Never reuse them outside local development.
 
 ### Database (Prisma)
 
