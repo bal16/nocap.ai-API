@@ -21,7 +21,15 @@ for (const [key, value] of Object.entries(requiredEnv)) {
   if (!process.env[key]) process.env[key] = value;
 }
 
+const trustedOrigins = ' http://trusted.example , http://second.example ';
+process.env.TRUSTED_ORIGINS = trustedOrigins;
+
 const { parseEnv, resolveCorsOrigin } = await import('./env');
+
+// Other test files may have imported env.ts already; load a fresh copy so this
+// file's TRUSTED_ORIGINS value is the one captured at module evaluation time.
+const envModulePath: string = './env?test=trusted-origins';
+const { env } = await import(envModulePath);
 const { buildCookieAttributes } = await import('./cookie');
 
 const baseEnv = { ...requiredEnv } as Record<string, unknown>;
@@ -68,6 +76,18 @@ describe('parseEnv', () => {
     expect(env.BETTER_AUTH_URL).toBeUndefined();
   });
 
+  test('ignores foreign keys such as ORIGIN, AUTH_BASE_PATH and unknown keys', () => {
+    const parsed = parseEnv({
+      ...baseEnv,
+      ORIGIN: 'http://foreign.example',
+      AUTH_BASE_PATH: '/foreign',
+      COMPLETELY_UNKNOWN: 'value',
+    });
+    expect(parsed).not.toHaveProperty('ORIGIN');
+    expect(parsed).not.toHaveProperty('AUTH_BASE_PATH');
+    expect(parsed).not.toHaveProperty('COMPLETELY_UNKNOWN');
+  });
+
   test('still requires DATABASE_URL, GEMINI_API_KEY, ANALYSIS_API_URL and S3 keys', () => {
     const raw = { ...baseEnv };
     delete raw.DATABASE_URL;
@@ -85,6 +105,14 @@ describe('parseEnv', () => {
 });
 
 describe('resolveCorsOrigin', () => {
+  test('keeps reading TRUSTED_ORIGINS from the environment', () => {
+    expect(env.TRUSTED_ORIGINS).toBe(trustedOrigins);
+    expect(resolveCorsOrigin(env.NODE_ENV, env.TRUSTED_ORIGINS)).toEqual([
+      'http://trusted.example',
+      'http://second.example',
+    ]);
+  });
+
   test('splits, trims and dedupes a trusted origin list', () => {
     expect(
       resolveCorsOrigin('production', ' http://a.com , http://b.com ,, http://a.com ')
