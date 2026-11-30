@@ -1,3 +1,8 @@
+// Kept as an explicit import so Vercel's file tracer copies this transitive
+// better-auth dependency into the serverless bundle (startup otherwise fails
+// with "Cannot find package '@better-auth/telemetry'").
+import '@better-auth/telemetry';
+
 import { betterAuth } from 'better-auth';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
 import { openAPI, bearer } from 'better-auth/plugins';
