@@ -4,13 +4,14 @@ import type { ChatbotApiResponse } from '../models/chatbot.model';
 import { prisma } from '../../../config/db';
 import { chatAI } from '../../../config/fetcher';
 import { AppError, isAppError } from '../../../shared/errors';
-import { assertOwnedFileKey, mimeTypeFromFileKey } from '../../../shared/file-key';
-import { failAiEmpty, parseAiResponse, serviceLogger, sliceIfNeeded } from './utils';
+import { mimeTypeFromFileKey } from '../../../shared/file-key';
+import { failAiEmpty, parseAiResponse, serviceLogger } from './utils';
 import { saveGeneration } from './history.repository';
 import { parseHistoryQuery, type HistoryQueryInput } from './history.query';
 import { getDesignAnalysis, getEngagementPrediction, getImageAsBase64 } from './io';
 import { buildAnalysisContext, buildPrompt } from './prompts';
-import { getPreSignedAccess } from '../../upload/upload.service';
+import { buildFinalResult } from './result.mapper';
+import { getAccessUrlForUser, getPreSignedAccess } from '../../upload/upload.service';
 
 const persistGenerated = async (
   userId: string,
@@ -79,9 +80,7 @@ export const generateContent = async (
   if (!body.fileKey) {
     throw new Error('fileKey is required');
   }
-  assertOwnedFileKey(userId, body.fileKey);
-
-  const sourceUrl = await getPreSignedAccess(body.fileKey).then((res) => res.accessUrl);
+  const sourceUrl = await getAccessUrlForUser(userId, body.fileKey).then((res) => res.accessUrl);
 
   const designData = await getDesignAnalysis(sourceUrl).catch((err: unknown) => {
     if (isAppError(err)) throw err;
@@ -101,20 +100,12 @@ export const generateContent = async (
   if (!designData) {
     serviceLogger.warn('Design analysis unavailable, proceeding without it');
 
-    const finalResult: GenerateResponse = {
+    const finalResult = buildFinalResult({
       imageUrl: sourceUrl,
-      curation: {
-        isAppropriate: true,
-        risk: 'low',
-        notes: 'Design analysis unavailable',
-        labels: [],
-      },
-      caption: { text: '', alternatives: [] },
-      songs: [],
-      topics: [],
-      engagement: { estimatedScore: 0.5, estimatedLikes: 0, drivers: [], suggestions: [] },
-      meta: { language: body.language || 'id', generatedAt: new Date().toISOString() },
-    };
+      language: body.language || 'id',
+      maxSongs,
+      maxTopics,
+    });
 
     await persistGenerated(userId, body.fileKey, finalResult, deps.save);
 
@@ -155,25 +146,15 @@ export const generateContent = async (
     throw error;
   }
 
-  const finalResult: GenerateResponse = {
+  const finalResult = buildFinalResult({
     imageUrl: sourceUrl,
-    curation: {
-      isAppropriate: (designData.data.isAppropriate || aiData.curation?.isAppropriate) ?? true,
-      risk: aiData.curation?.risk ?? 'low',
-      notes: aiData.curation?.notes ?? '',
-      labels: aiData.curation?.labels ?? [],
-    },
-    caption: { text: aiData.caption?.text ?? '', alternatives: aiData.caption?.alternatives ?? [] },
-    songs: sliceIfNeeded(aiData.songs, maxSongs),
-    topics: sliceIfNeeded(aiData.topics, maxTopics),
-    engagement: {
-      estimatedLikes: likesPrediction?.data.likes ?? 0,
-      estimatedScore: aiData.engagement?.estimatedScore ?? 0.5,
-      drivers: aiData.engagement?.drivers ?? [],
-      suggestions: aiData.engagement?.suggestions ?? [],
-    },
-    meta: { language, generatedAt: new Date().toISOString() },
-  };
+    language,
+    maxSongs,
+    maxTopics,
+    designData,
+    aiData,
+    likesPrediction,
+  });
 
   await persistGenerated(userId, body.fileKey, finalResult, deps.save);
 

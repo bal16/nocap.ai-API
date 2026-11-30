@@ -7,6 +7,7 @@ import {
   REGION,
 } from '../../config/s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { assertOwnedFileKey } from '../../shared/file-key';
 
 export const getAccessUrl = async (fileKey: string) => {
   const getCommand = new GetObjectCommand({
@@ -83,4 +84,17 @@ export const getPreSignedUpload = async (
 export const getPreSignedAccess = async (fileKey: string) => {
   const accessUrl = await getAccessUrl(fileKey);
   return { accessUrl, fileKey, bucket: BUCKET_NAME, region: REGION };
+};
+
+/**
+ * Generate an access URL only for a file key owned by the given user.
+ * The optional presign function is an injection seam for callers and tests.
+ */
+export const getAccessUrlForUser = async (
+  userId: string,
+  fileKey: string,
+  presign: typeof getPreSignedAccess = getPreSignedAccess
+) => {
+  assertOwnedFileKey(userId, fileKey);
+  return presign(fileKey);
 };

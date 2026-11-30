@@ -11,20 +11,28 @@ import { betterAuthPlugin } from '../../plugins/better-auth';
 import { openApiPlugins } from '../../plugins/open-api';
 
 import { toErrorResponse } from '../../shared/errors';
-import { assertOwnedFileKey } from '../../shared/file-key';
 
-import { getPreSignedUpload, getPreSignedAccess } from './upload.service';
+import {
+  getAccessUrlForUser,
+  getPreSignedUpload,
+  type getPreSignedAccess,
+} from './upload.service';
 import { generatePresignUrlSchema, generateAccessUrlSchema } from './upload.docs';
 
 type UploadControllerDeps = {
   getPreSignedUpload?: typeof getPreSignedUpload;
+  /** Legacy injection seam for the underlying presigner; prefer getAccessUrlForUser. */
   getPreSignedAccess?: typeof getPreSignedAccess;
+  getAccessUrlForUser?: typeof getAccessUrlForUser;
   authPlugin?: Elysia;
 };
 
 export const createUploadController = ({
   getPreSignedUpload: presignUpload = getPreSignedUpload,
-  getPreSignedAccess: presignAccess = getPreSignedAccess,
+  getPreSignedAccess: presignAccess,
+  getAccessUrlForUser: accessForUser = presignAccess
+    ? (userId, fileKey) => getAccessUrlForUser(userId, fileKey, presignAccess)
+    : getAccessUrlForUser,
   authPlugin = betterAuthPlugin as unknown as Elysia,
 }: UploadControllerDeps = {}) =>
   new Elysia({ name: 'Upload Controller', prefix: '/image' })
@@ -63,21 +71,19 @@ export const createUploadController = ({
       '/get-access-url',
       async ({ body, user, set }) => {
         try {
-          assertOwnedFileKey(user.id, body.fileKey);
+          const { accessUrl, bucket, region } = await accessForUser(user.id, body.fileKey);
+          return {
+            accessUrl,
+            fileKey: body.fileKey,
+            bucket,
+            region,
+            expiresIn: EXPIRATION_TIME_ACCESS,
+          };
         } catch (err) {
           const errorResponse = toErrorResponse(err);
           set.status = errorResponse.status;
           return errorResponse;
         }
-
-        const { accessUrl, bucket, region } = await presignAccess(body.fileKey);
-        return {
-          accessUrl,
-          fileKey: body.fileKey,
-          bucket,
-          region,
-          expiresIn: EXPIRATION_TIME_ACCESS,
-        };
       },
       {
         auth: true,

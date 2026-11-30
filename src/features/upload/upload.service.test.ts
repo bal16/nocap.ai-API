@@ -23,7 +23,45 @@ for (const [key, value] of Object.entries(requiredEnv)) {
   if (!process.env[key]) process.env[key] = value;
 }
 
-const { buildPutObjectInput } = await import('./upload.service');
+const { REGION } = await import('../../config/s3');
+const { buildPutObjectInput, getAccessUrlForUser } = await import('./upload.service');
+
+describe('s3 configuration', () => {
+  test('uses the required S3_REGION without a hardcoded fallback', async () => {
+    const source = await Bun.file(new URL('../../config/s3.ts', import.meta.url)).text();
+
+    expect(source).not.toContain('ap-southeast-1');
+    expect(REGION).toBe('us-east-1');
+  });
+});
+
+describe('getAccessUrlForUser', () => {
+  test('presigns access for a file owned by the user', async () => {
+    const result = await getAccessUrlForUser('user_1', 'users/user_1/x.jpg');
+
+    expect(result).toEqual({
+      accessUrl: expect.stringContaining('users/user_1/x.jpg'),
+      fileKey: 'users/user_1/x.jpg',
+      bucket: 'test-bucket',
+      region: 'us-east-1',
+    });
+  });
+
+  test('rejects a foreign fileKey before presigning it', async () => {
+    const presigned: string[] = [];
+    const presign = async (fileKey: string) => {
+      presigned.push(fileKey);
+      return { accessUrl: '', fileKey, bucket: 'test-bucket', region: 'us-east-1' };
+    };
+
+    const error = await getAccessUrlForUser('user_1', 'users/user_2/x.jpg', presign).catch(
+      (err: unknown) => err
+    );
+
+    expect(error).toMatchObject({ status: 403, code: 'FORBIDDEN' });
+    expect(presigned).toHaveLength(0);
+  });
+});
 
 describe('buildPutObjectInput', () => {
   test('builds Bucket, Key and ContentType without ContentLength when fileSize is absent', () => {
