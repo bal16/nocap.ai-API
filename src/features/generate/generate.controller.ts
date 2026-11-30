@@ -49,7 +49,7 @@ export const createGenerateController = ({
       '/history',
       async ({ query, user, set }) => {
         try {
-          return await listHistory(user.id, query.limit);
+          return await listHistory(user.id, query);
         } catch (err) {
           const error = toErrorResponse(err);
           set.status = error.status;

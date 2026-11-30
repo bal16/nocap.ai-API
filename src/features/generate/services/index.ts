@@ -7,6 +7,7 @@ import { AppError, isAppError } from '../../../shared/errors';
 import { assertOwnedFileKey, mimeTypeFromFileKey } from '../../../shared/file-key';
 import { failAiEmpty, parseAiResponse, serviceLogger, sliceIfNeeded } from './utils';
 import { saveGeneration } from './history.repository';
+import { parseHistoryQuery, type HistoryQueryInput } from './history.query';
 import { getDesignAnalysis, getEngagementPrediction, getImageAsBase64 } from './io';
 import { buildAnalysisContext, buildPrompt } from './prompts';
 import { getPreSignedAccess } from '../../upload/upload.service';
@@ -183,12 +184,24 @@ export const generateContent = async (
   return finalResult;
 };
 
-export const getUserHistory = async (userId: string, limitStr: string = '20') => {
-  const limit = parseInt(limitStr) || 20;
+type HistoryDeps = {
+  db?: typeof prisma;
+  presign?: typeof getPreSignedAccess;
+};
 
-  const generatedContent = await prisma.generatedContent.findMany({
+export const getUserHistory = async (
+  userId: string,
+  query: HistoryQueryInput = {},
+  deps: HistoryDeps = {}
+) => {
+  const db = deps.db ?? prisma;
+  const presign = deps.presign ?? getPreSignedAccess;
+  const { limit, cursor } = parseHistoryQuery(query);
+
+  const generatedContent = await db.generatedContent.findMany({
     where: { userId },
     take: limit + 1,
+    ...(cursor ? { skip: 1, cursor: { id: cursor } } : {}),
     orderBy: { createdAt: 'desc' },
     select: {
       id: true,
@@ -206,13 +219,12 @@ export const getUserHistory = async (userId: string, limitStr: string = '20') =>
   const hasNextPage = generatedContent.length > limit;
 
   if (hasNextPage) {
-    const nextItem = generatedContent.pop();
-    nextCursor = nextItem!.id;
+    nextCursor = generatedContent.pop()?.id ?? null;
   }
 
   const items = await Promise.all(
     generatedContent.map(async (item) => {
-      const imageUrl = await getPreSignedAccess(item.fileKey).then((res) => res.accessUrl);
+      const imageUrl = (await presign(item.fileKey)).accessUrl;
 
       return { ...item, imageUrl, createdAt: item.createdAt.toISOString() };
     })
@@ -224,9 +236,16 @@ export const getUserHistory = async (userId: string, limitStr: string = '20') =>
   };
 };
 
-export const getHistoryDetail = async (userId: string, historyId: string) => {
-  const item = await prisma.generatedContent.findUnique({
-    where: { id: historyId },
+export const getHistoryDetail = async (
+  userId: string,
+  historyId: string,
+  deps: HistoryDeps = {}
+) => {
+  const db = deps.db ?? prisma;
+  const presign = deps.presign ?? getPreSignedAccess;
+
+  const item = await db.generatedContent.findFirst({
+    where: { id: historyId, userId },
     include: {
       caption: { include: { alternatives: true } },
       curation: { include: { labels: true } },
@@ -237,13 +256,12 @@ export const getHistoryDetail = async (userId: string, historyId: string) => {
   });
 
   if (!item) return null;
-  if (item.userId !== userId) throw new Error('Unauthorized Access');
 
   return {
     item: {
       id: item.id,
       fileKey: item.fileKey,
-      imageUrl: await getPreSignedAccess(item.fileKey).then((res) => res.accessUrl),
+      imageUrl: (await presign(item.fileKey)).accessUrl,
       curation: {
         isAppropriate: item.curation?.isAppropriate ?? true,
         risk: item.curation?.risk ?? 'low',

@@ -25,7 +25,7 @@ for (const [key, value] of Object.entries(requiredEnv)) {
 }
 
 const { aiService, chatAI, http } = await import('../../../config/fetcher');
-const { callChatAI, generateContent } = await import('./index');
+const { callChatAI, generateContent, getUserHistory, getHistoryDetail } = await import('./index');
 
 const aiJson = JSON.stringify({
   caption: { text: 'hello', alternatives: [] },
@@ -194,5 +194,67 @@ describe('generateContent', () => {
       httpSpy.mockRestore();
       chatSpy.mockRestore();
     }
+  });
+});
+
+describe('history queries', () => {
+  const presign = async (fileKey: string) => ({
+    accessUrl: `https://example.com/${fileKey}`,
+    fileKey,
+    bucket: 'bucket',
+    region: 'region',
+  });
+
+  test('applies the cursor, skips it and keeps one extra row', async () => {
+    let findManyArgs: Record<string, unknown> = {};
+    const db = {
+      generatedContent: {
+        findMany: (args: Record<string, unknown>) => {
+          findManyArgs = args;
+          return Promise.resolve([
+            {
+              id: 'a',
+              fileKey: 'users/user_1/a.jpg',
+              createdAt: new Date('2026-01-01T00:00:00.000Z'),
+              engagement: { estimatedScore: 0.5 },
+            },
+          ]);
+        },
+      },
+    };
+
+    const result = await getUserHistory(
+      'user_1',
+      { limit: '2', cursor: 'previous-id' },
+      { db: db as never, presign }
+    );
+
+    expect(findManyArgs).toMatchObject({
+      where: { userId: 'user_1' },
+      take: 3,
+      skip: 1,
+      cursor: { id: 'previous-id' },
+    });
+    expect(result.pageInfo).toEqual({ limit: 2, nextCursor: null, hasNextPage: false });
+  });
+
+  test('scopes history detail to the owner in the database query', async () => {
+    let findFirstArgs: Record<string, unknown> = {};
+    const db = {
+      generatedContent: {
+        findFirst: (args: Record<string, unknown>) => {
+          findFirstArgs = args;
+          return Promise.resolve(null);
+        },
+      },
+    };
+
+    const result = await getHistoryDetail('user_1', 'clx123', {
+      db: db as never,
+      presign,
+    });
+
+    expect(result).toBeNull();
+    expect(findFirstArgs.where).toEqual({ id: 'clx123', userId: 'user_1' });
   });
 });
